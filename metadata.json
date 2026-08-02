@@ -1,0 +1,6 @@
+{
+  "name": "MRIPS CODEX",
+  "description": "An interactive learning playground for pharmacy students studying AI and ML, featuring profile registration, an active leaderboard, chemical builder games, syntax challenges, logic gate matchers, and neural network simulators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

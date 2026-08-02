@@ -1,0 +1,820 @@
+@import "tailwindcss";
+
+/* Define transition for smooth theme switching */
+/* Apply Arial Font Style globally */
+body, button, input, select, textarea, div, p, span, h1, h2, h3, h4, h5, h6, a, label, li, ol, ul, table, th, td {
+  font-family: Arial, Helvetica, sans-serif !important;
+}
+
+/* Maintain Monospace and Signature fonts */
+.font-mono, .font-mono *, [class*="font-mono"] {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+}
+
+.signature-font, .signature-font * {
+  font-family: "Cedarville Cursive", "Great Vibes", "Brush Script MT", cursive !important;
+}
+
+.theme-transition * {
+  transition-property: background-color, border-color, text-color, fill, stroke;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Light Mode: Clinical White Theme overrides */
+.light-theme {
+  background-color: #f8fafc !important; /* light slate-50 */
+  color: #0f172a !important; /* deep slate-900 */
+}
+
+/* Ensure light text classes on light backgrounds convert to high-contrast dark slate in light mode, but NEVER break elements explicitly styled with text-white or inside dark containers */
+.light-theme .text-slate-50,
+.light-theme .text-slate-100,
+.light-theme .text-slate-200,
+.light-theme .text-gray-50,
+.light-theme .text-gray-100,
+.light-theme .text-gray-200,
+.light-theme .text-zinc-50,
+.light-theme .text-zinc-100,
+.light-theme .text-zinc-200 {
+  color: #0f172a;
+}
+
+/* Ensure text-white always stays crisp white on dark/colored containers and buttons in light theme */
+.light-theme .text-white,
+.light-theme .bg-slate-900 .text-white,
+.light-theme .bg-slate-950 .text-white,
+.light-theme .bg-slate-800 .text-white,
+.light-theme .bg-slate-850 .text-white,
+.light-theme .bg-black .text-white,
+.light-theme [class*="bg-slate-9"] .text-white,
+.light-theme [class*="bg-slate-8"] .text-white {
+  color: #ffffff !important;
+}
+
+/* Dark containers inside light mode keep light text */
+.light-theme .bg-slate-900,
+.light-theme .bg-slate-950,
+.light-theme .bg-slate-800,
+.light-theme .bg-slate-850,
+.light-theme .bg-black {
+  color: #f8fafc;
+}
+
+.light-theme .bg-slate-900 .text-slate-300,
+.light-theme .bg-slate-950 .text-slate-300,
+.light-theme .bg-slate-800 .text-slate-300 {
+  color: #cbd5e1 !important;
+}
+
+.light-theme .bg-slate-900 .text-slate-400,
+.light-theme .bg-slate-950 .text-slate-400,
+.light-theme .bg-slate-800 .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+.light-theme .text-slate-300,
+.light-theme .text-gray-300,
+.light-theme .text-zinc-300 {
+  color: #334155 !important;
+}
+
+.light-theme .text-slate-400,
+.light-theme .text-gray-400,
+.light-theme .text-zinc-400 {
+  color: #475569 !important;
+}
+
+.light-theme .text-slate-500,
+.light-theme .text-gray-500,
+.light-theme .text-zinc-500 {
+  color: #64748b !important;
+}
+
+.light-theme header {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-color: #e2e8f0 !important;
+}
+
+.light-theme header h1, 
+.light-theme header h2, 
+.light-theme header h3 {
+  color: #0f172a !important;
+}
+
+.light-theme #register-card {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.05) !important;
+}
+
+.light-theme #register-card h3,
+.light-theme #register-card label,
+.light-theme #register-card span {
+  color: #1e293b !important;
+}
+
+.light-theme #register-card input,
+.light-theme #register-card select {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+.light-theme #register-card input::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Game Selection Cards */
+.light-theme #game-selection-grid > div {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.light-theme #game-selection-grid > div:hover {
+  border-color: #3b82f6 !important;
+  background-color: #f8fafc !important;
+}
+
+.light-theme #game-selection-grid h4 {
+  color: #0f172a !important;
+}
+
+.light-theme #game-selection-grid p {
+  color: #475569 !important;
+}
+
+.light-theme #game-selection-grid span {
+  color: #64748b !important;
+}
+
+.light-theme #game-selection-grid .text-emerald-400,
+.light-theme #game-selection-grid .text-blue-400 {
+  color: #2563eb !important; /* vivid blue for accessibility */
+}
+
+/* Leaderboard */
+.light-theme #leaderboard-table-container {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.light-theme #leaderboard-table-container > div:first-child {
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+
+.light-theme #leaderboard-table-container .divide-y > div {
+  border-color: #f1f5f9 !important;
+}
+
+.light-theme #leaderboard-table-container .divide-y > div:hover {
+  background-color: #f8fafc !important;
+}
+
+.light-theme #leaderboard-table-container .text-white {
+  color: #0f172a !important;
+}
+
+.light-theme #leaderboard-table-container .text-slate-300 {
+  color: #334155 !important;
+}
+
+.light-theme #leaderboard-table-container .text-slate-500 {
+  color: #64748b !important;
+}
+
+/* Profile Tab card */
+.light-theme #profile-details-card {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.light-theme #profile-details-card h3,
+.light-theme #profile-details-card h4,
+.light-theme #profile-details-card span {
+  color: #0f172a !important;
+}
+
+.light-theme #profile-details-card p {
+  color: #475569 !important;
+}
+
+/* Badge Cards */
+.light-theme .badge-card {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.light-theme .badge-card p {
+  color: #475569 !important;
+}
+
+/* Activity grid items / widgets */
+.light-theme .activity-widget {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+/* Daily Streak Widget and Goal Card inside welcome */
+.light-theme #daily-streak-widget,
+.light-theme #welcome-banner .flex-col {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.light-theme #daily-streak-widget span,
+.light-theme #welcome-banner .flex-col span {
+  color: #334155 !important;
+}
+
+.light-theme #daily-streak-widget .bg-slate-800 {
+  background-color: #e2e8f0 !important;
+}
+
+/* Game Back Headers */
+.light-theme #btn-back-dashboard {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+}
+
+.light-theme #btn-back-dashboard:hover {
+  background-color: #f1f5f9 !important;
+}
+
+/* General typography adjustments */
+.light-theme .text-slate-300 {
+  color: #334155 !important;
+}
+
+.light-theme .text-slate-400 {
+  color: #475569 !important;
+}
+
+.light-theme .text-slate-500 {
+  color: #64748b !important;
+}
+
+.light-theme .bg-slate-900,
+.light-theme .bg-slate-900\/10,
+.light-theme .bg-slate-900\/20,
+.light-theme .bg-slate-900\/30,
+.light-theme .bg-slate-900\/40,
+.light-theme .bg-slate-900\/50,
+.light-theme .bg-slate-900\/60,
+.light-theme .bg-slate-900\/80,
+.light-theme .bg-slate-900\/90,
+.light-theme .bg-slate-950,
+.light-theme .bg-slate-950\/10,
+.light-theme .bg-slate-950\/20,
+.light-theme .bg-slate-950\/30,
+.light-theme .bg-slate-950\/40,
+.light-theme .bg-slate-950\/50,
+.light-theme .bg-slate-950\/60,
+.light-theme .bg-slate-950\/85,
+.light-theme .bg-slate-950\/80,
+.light-theme .bg-slate-950\/90 {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+.light-theme .bg-purple-950\/10,
+.light-theme .bg-purple-950\/20,
+.light-theme .bg-purple-500\/10,
+.light-theme .bg-purple-500\/20 {
+  background-color: #f3e8ff !important;
+  border-color: #d8b4fe !important;
+  color: #6b21a8 !important;
+}
+
+.light-theme .bg-amber-950\/10,
+.light-theme .bg-amber-950\/20,
+.light-theme .bg-amber-950\/40,
+.light-theme .bg-amber-500\/10,
+.light-theme .bg-amber-500\/20 {
+  background-color: #fef3c7 !important;
+  border-color: #fcd34d !important;
+  color: #92400e !important;
+}
+
+.light-theme .bg-sky-950\/10,
+.light-theme .bg-sky-950\/20,
+.light-theme .bg-sky-500\/10,
+.light-theme .bg-sky-500\/20 {
+  background-color: #e0f2fe !important;
+  border-color: #7dd3fc !important;
+  color: #075985 !important;
+}
+
+.light-theme .bg-emerald-950\/10,
+.light-theme .bg-emerald-950\/20,
+.light-theme .bg-emerald-950\/40,
+.light-theme .bg-blue-950\/10,
+.light-theme .bg-blue-950\/20,
+.light-theme .bg-blue-950\/40 {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1e40af !important;
+}
+
+.light-theme .bg-indigo-950\/10 {
+  background-color: #f0f4ff !important;
+  border-color: #c7d2fe !important;
+  color: #3730a3 !important;
+}
+
+.light-theme .bg-rose-950\/10,
+.light-theme .bg-rose-950\/20,
+.light-theme .bg-rose-950\/40 {
+  background-color: #fff1f2 !important;
+  border-color: #fecdd3 !important;
+  color: #9f1239 !important;
+}
+
+.light-theme .border-slate-800,
+.light-theme .border-slate-900,
+.light-theme .border-slate-850,
+.light-theme .border-slate-700 {
+  border-color: #cbd5e1 !important;
+}
+
+.light-theme .border-purple-500\/30,
+.light-theme .border-purple-500\/20,
+.light-theme .border-purple-400\/30 {
+  border-color: #d8b4fe !important;
+}
+
+.light-theme .border-amber-500\/30,
+.light-theme .border-amber-500\/20,
+.light-theme .border-amber-400\/30 {
+  border-color: #fde68a !important;
+}
+
+.light-theme .border-sky-500\/30,
+.light-theme .border-sky-500\/20,
+.light-theme .border-sky-400\/30 {
+  border-color: #bae6fd !important;
+}
+
+.light-theme .border-emerald-500\/30,
+.light-theme .border-emerald-500\/20,
+.light-theme .border-emerald-400\/30,
+.light-theme .border-blue-500\/30,
+.light-theme .border-blue-500\/20,
+.light-theme .border-blue-400\/30 {
+  border-color: #bfdbfe !important;
+}
+
+/* Light theme overrides for vibrant and neon text colors */
+.light-theme .text-amber-300 {
+  color: #92400e !important;
+}
+
+.light-theme .text-amber-400 {
+  color: #b45309 !important;
+}
+
+.light-theme .text-emerald-300,
+.light-theme .text-blue-300 {
+  color: #1e40af !important;
+}
+
+.light-theme .text-emerald-400,
+.light-theme .text-blue-400 {
+  color: #2563eb !important;
+}
+
+.light-theme .text-indigo-400 {
+  color: #4338ca !important;
+}
+
+.light-theme .text-pink-400 {
+  color: #be185d !important;
+}
+
+.light-theme .text-purple-300 {
+  color: #6b21a8 !important;
+}
+
+.light-theme .text-purple-400 {
+  color: #7e22ce !important;
+}
+
+.light-theme .text-rose-300 {
+  color: #9f1239 !important;
+}
+
+.light-theme .text-rose-400 {
+  color: #be123c !important;
+}
+
+.light-theme .text-sky-300 {
+  color: #075985 !important;
+}
+
+.light-theme .text-sky-400 {
+  color: #0369a1 !important;
+}
+
+.light-theme .text-teal-400 {
+  color: #0d9488 !important;
+}
+
+.light-theme .text-blue-400 {
+  color: #1d4ed8 !important;
+}
+
+.light-theme nav button {
+  color: #475569 !important;
+}
+
+.light-theme nav button:hover {
+  color: #0f172a !important;
+}
+
+.light-theme nav button.bg-emerald-500,
+.light-theme nav button.bg-blue-500 {
+  background-color: #3b82f6 !important;
+  color: #ffffff !important;
+}
+
+/* High contrast white theme for game play containers */
+.light-theme .game-container,
+.light-theme .bg-slate-900\/80,
+.light-theme .bg-slate-900\/90 {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+.light-theme .text-teal-400 {
+  color: #0d9488 !important;
+}
+
+.light-theme .bg-emerald-500\/10,
+.light-theme .bg-blue-500\/10 {
+  background-color: #eff6ff !important;
+  color: #1e40af !important;
+  border-color: #bfdbfe !important;
+}
+
+.light-theme .bg-teal-500\/10 {
+  background-color: #f0fdfa !important;
+  color: #115e59 !important;
+  border-color: #99f6e4 !important;
+}
+
+.light-theme .bg-rose-500\/5 {
+  background-color: #fff1f2 !important;
+}
+
+.light-theme .text-rose-400 {
+  color: #e11d48 !important;
+}
+
+/* Override inner container borders and components of games */
+.light-theme .bg-slate-950\/60 {
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+}
+
+.light-theme .bg-slate-950 {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+.light-theme .bg-slate-800\/40 {
+  background-color: #f8fafc !important;
+}
+
+/* Ensure selected indicators remain visible */
+.light-theme .border-emerald-500,
+.light-theme .border-blue-500 {
+  border-color: #3b82f6 !important;
+}
+
+/* Daily Missions Theme overrides */
+.light-theme #daily-missions-section {
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+}
+
+/* Classroom Assignments Theme overrides */
+.light-theme #classroom-assignments-section {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+
+.light-theme #classroom-assignments-section h3,
+.light-theme #classroom-assignments-section p {
+  color: #0f172a !important;
+}
+
+.light-theme #daily-missions-section h3,
+.light-theme #daily-missions-section p {
+  color: #0f172a !important;
+}
+
+.light-theme [id^="mission-card-"] {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.light-theme [id^="mission-card-"].bg-emerald-500\/5,
+.light-theme [id^="mission-card-"].bg-blue-500\/5 {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+}
+
+/* Certificate Typography & Background Elements */
+.certificate-border {
+  border: 12px double #d4af37;
+}
+
+.signature-font {
+  font-family: "Cedarville Cursive", "Great Vibes", "Brush Script MT", cursive;
+}
+
+/* Custom Print Stylesheet for Professional Certification PDF/Print */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-certificate, #printable-certificate * {
+    visibility: visible;
+  }
+  #printable-certificate {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 2rem !important;
+    border: 10px double #d4af37 !important;
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+}
+
+/* Utility to hide scrollbars */
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;  /* IE and Edge */
+  scrollbar-width: none;  /* Firefox */
+}
+
+/* Custom interactive hover animations for BarChart components in the Admin Panel */
+.admin-bar-chart .recharts-bar-rectangle {
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  transform-origin: bottom;
+  transform-box: fill-box;
+}
+
+.admin-bar-chart .recharts-bar-rectangle:hover {
+  transform: scaleY(1.05) scaleX(1.02);
+  opacity: 0.85;
+}
+
+/* Hero Welcome Banner Strict Contrast Rules (Overrides Light Theme Global Styles) */
+#welcome-banner,
+.light-theme #welcome-banner {
+  background-color: #080c16 !important;
+  color: #ffffff !important;
+}
+
+#welcome-banner h2,
+.light-theme #welcome-banner h2,
+.light-theme #welcome-banner .text-white {
+  color: #ffffff !important;
+}
+
+#welcome-banner h2 span,
+.light-theme #welcome-banner h2 span,
+.light-theme #welcome-banner h2 .text-sky-400 {
+  color: #38bdf8 !important; /* Bright sky blue */
+}
+
+#welcome-banner p,
+.light-theme #welcome-banner p,
+#welcome-banner .banner-subtitle,
+.light-theme #welcome-banner .banner-subtitle {
+  color: #f1f5f9 !important; /* Crisp light slate / white */
+}
+
+#welcome-banner .banner-badge,
+.light-theme #welcome-banner .banner-badge {
+  color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+}
+
+#welcome-banner .welcome-pill,
+.light-theme #welcome-banner .welcome-pill {
+  background-color: rgba(15, 23, 42, 0.95) !important;
+  border: 1px solid rgba(56, 189, 248, 0.5) !important;
+  color: #93c5fd !important;
+}
+
+#welcome-banner .welcome-pill span,
+.light-theme #welcome-banner .welcome-pill span,
+.light-theme #welcome-banner .welcome-pill .text-white {
+  color: #ffffff !important;
+}
+
+/* Floating Search Bar Contrast */
+.search-pill-container {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+.search-pill-container input {
+  color: #0f172a !important;
+}
+
+.search-pill-container input::placeholder {
+  color: #64748b !important;
+}
+
+.search-pill-container select {
+  color: #0f172a !important;
+  background-color: #ffffff !important;
+}
+
+.search-pill-container select option {
+  color: #0f172a !important;
+  background-color: #ffffff !important;
+}
+
+.search-pill-container button {
+  color: #ffffff !important;
+  background-image: linear-gradient(to right, #2563eb, #4f46e5) !important;
+}
+
+.search-pill-container button span,
+.search-pill-container button svg {
+  color: #ffffff !important;
+}
+
+/* Force white text on blue/gradient buttons, badges, toasts, and active items in all themes */
+.bg-blue-600,
+.bg-blue-700,
+.bg-emerald-600,
+.bg-purple-600,
+.bg-indigo-600,
+.bg-rose-600,
+.light-theme .bg-blue-600,
+.light-theme .bg-blue-700,
+.light-theme .bg-emerald-600,
+.light-theme .bg-purple-600,
+.light-theme .bg-indigo-600,
+.light-theme .bg-rose-600,
+.light-theme button.bg-blue-600,
+.light-theme button.bg-gradient-to-r,
+.dark-celebration-modal,
+#xp-reward-toast {
+  color: #ffffff !important;
+}
+
+.bg-blue-600 *,
+.bg-blue-700 *,
+.bg-emerald-600 *,
+.bg-purple-600 *,
+.bg-indigo-600 *,
+.bg-rose-600 *,
+.light-theme .bg-blue-600 *,
+.light-theme .bg-blue-700 *,
+.light-theme .bg-emerald-600 *,
+.light-theme .bg-purple-600 *,
+.light-theme .bg-indigo-600 *,
+.light-theme .bg-rose-600 *,
+.light-theme button.bg-blue-600 *,
+.light-theme button.bg-gradient-to-r *,
+.dark-celebration-modal *,
+#xp-reward-toast * {
+  color: #ffffff !important;
+}
+
+.dark-celebration-modal .text-amber-400 {
+  color: #fbbf24 !important;
+}
+
+.dark-celebration-modal .text-emerald-400 {
+  color: #34d399 !important;
+}
+
+.dark-celebration-modal .text-slate-300 {
+  color: #cbd5e1 !important;
+}
+
+.dark-celebration-modal .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+/* Ensure selected category buttons have crisp white labels */
+button.bg-blue-600 span,
+.light-theme button.bg-blue-600 span {
+  color: #ffffff !important;
+}
+
+.light-theme button.bg-blue-600 .text-blue-100 {
+  color: #dbeafe !important;
+}
+
+/* Featured Laboratory Modules Header Light Theme explicit contrast rules */
+.light-theme #featured-activities-section span.text-blue-600,
+.light-theme #featured-activities-section span.text-blue-400,
+.light-theme #featured-activities-section .text-blue-600,
+.light-theme #featured-activities-section .text-blue-400 {
+  color: #2563eb !important; /* High contrast vivid blue */
+  font-weight: 800 !important;
+}
+
+.light-theme #featured-activities-section h3,
+.light-theme #featured-activities-section h3 span {
+  color: #0f172a !important; /* Deep Slate-900 */
+}
+
+.light-theme #featured-activities-section select {
+  color: #0f172a !important;
+  background-color: transparent !important;
+}
+
+.light-theme #featured-activities-section select option {
+  color: #0f172a !important;
+  background-color: #ffffff !important;
+}
+
+.dark #featured-activities-section select,
+html.dark #featured-activities-section select {
+  color: #ffffff !important;
+  background-color: transparent !important;
+}
+
+.dark #featured-activities-section select option,
+html.dark #featured-activities-section select option {
+  color: #ffffff !important;
+  background-color: #0f172a !important;
+}
+
+/* Mobile Responsiveness & Viewport Safety Rules */
+html, body {
+  max-width: 100vw;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Prevent text overflow and force flexible wrap */
+.break-words-safe {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Smooth Touch Scrolling Containers */
+.touch-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.touch-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Mobile Media Queries (< 640px) */
+@media (max-width: 639px) {
+  #welcome-banner {
+    padding: 1.5rem 1rem !important;
+    min-height: 280px !important;
+  }
+
+  .search-pill-container {
+    padding: 0.75rem !important;
+    border-radius: 1.5rem !important;
+  }
+
+  /* Make tables scroll cleanly on mobile */
+  .table-responsive-container {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Adjust Modal padding on mobile */
+  .dark-celebration-modal {
+    padding: 1.25rem 1rem !important;
+    border-radius: 1.5rem !important;
+  }
+}
