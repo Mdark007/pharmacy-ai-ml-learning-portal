@@ -1,3 +1,4 @@
+"use client";
 import React, { useState, useEffect } from 'react';
 import { 
   FileSpreadsheet, 
@@ -221,7 +222,7 @@ export default function GoogleSheetsSync({
   };
 
   return (
-    <div className={`border rounded-3xl p-6 relative overflow-hidden transition-all duration-300 ${
+    <div className={`border rounded-3xl p-6 relative overflow-hidden transition-width, transition-height, transition-color duration-300 ${
       isDark ? 'bg-slate-900/60 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-800'
     }`}>
       {/* Decorative colored grid pattern background element */}
@@ -499,7 +500,7 @@ export default function GoogleSheetsSync({
 
               {/* LIVE SPREADSHEET READ PREVIEW SECTION */}
               {showPreview && sheetPreview && (
-                <div className={`border rounded-2xl p-4 mt-4 transition-all duration-300 ${
+                <div className={`border rounded-2xl p-4 mt-4 transition-width, transition-height, transition-color duration-300 ${
                   isDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'
                 }`}>
                   <div className="flex items-center justify-between mb-3.5 pb-2 border-b border-slate-800">

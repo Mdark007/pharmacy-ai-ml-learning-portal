@@ -3,6 +3,8 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 
 dotenv.config();
 
@@ -11,6 +13,8 @@ async function startServer() {
   const PORT = 3000;
 
   app.use(express.json());
+app.use(helmet());
+app.use("/api/", rateLimit({ windowMs: 15 * 60 * 1000, max: 100, message: "Too many requests from this IP, please try again later." }));
 
   // Initialize Gemini client lazily to avoid crashing on startup if the key is missing
   let aiClient: GoogleGenAI | null = null;

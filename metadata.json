@@ -1,6 +1,9 @@
 {
   "name": "MRIPS CODEX",
-  "description": "An interactive learning playground for pharmacy students studying AI and ML, featuring profile registration, an active leaderboard, chemical builder games, syntax challenges, logic gate matchers, and neural network simulators.",
+  "shortName": "mripscodex",
+  "url": "https://mripscodex.web.app",
+  "description": "MRIPS CODEX (mripscodex) - An interactive learning playground for pharmacy students studying AI and ML, featuring profile registration, active leaderboards, chemical builder games, syntax challenges, logic gate matchers, and neural network simulators.",
+  "keywords": ["mripscodex", "mrips codex", "pharmacy ai ml learning portal"],
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

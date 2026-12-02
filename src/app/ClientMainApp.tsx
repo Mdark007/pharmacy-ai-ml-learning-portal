@@ -40,72 +40,33 @@ const triggerCelebrationConfetti = () => {
   }
 };
 
-import { StudentProfile, DailyMission, Assignment, AssignmentSubmission } from './types';
-import CompoundBuilder from './games/CompoundBuilder';
-import SyntaxSprint from './games/SyntaxSprint';
-import LogicGateMatching from './games/LogicGateMatching';
-import QuizMaster from './games/QuizMaster';
-import AIDrugDiscovery from './games/AIDrugDiscovery';
-import PKPD_Simulator from './games/PKPD_Simulator';
-import { AntigravityBackground } from './components/AntigravityBackground';
-import AdminPanel from './components/AdminPanel';
-import GoogleSheetsSync from './components/GoogleSheetsSync';
-import CommunityChat from './components/CommunityChat';
+import { StudentProfile, DailyMission, Assignment, AssignmentSubmission } from '../types';
+import CompoundBuilder from '../games/CompoundBuilder';
+import SyntaxSprint from '../games/SyntaxSprint';
+import LogicGateMatching from '../games/LogicGateMatching';
+import QuizMaster from '../games/QuizMaster';
+import AIDrugDiscovery from '../games/AIDrugDiscovery';
+import PKPD_Simulator from '../games/PKPD_Simulator';
+import { AntigravityBackground } from '../components/AntigravityBackground';
+import AdminPanel from '../components/AdminPanel';
+import GoogleSheetsSync from '../components/GoogleSheetsSync';
+import CommunityChat from '../components/CommunityChat';
+import { AuthModal } from '../components/AuthModal';
+import { onAuthChange, logout as firebaseLogout, updateUserPassword } from '../lib/firebase';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip as RechartsTooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
+import { 
+  subscribeAssignments, 
+  subscribeSubmissions, 
+  saveAssignmentToDb, 
+  saveSubmissionToDb,
+  saveUserToDb,
+  getUserProfile,
+  subscribeUserProfile
+} from '../lib/firestoreSync';
+import { usePathname, useRouter } from 'next/navigation';
 
 // Preset classmates to populate the weekly ranking leaderboard
-const INITIAL_CLASSMATES = [
-  { 
-    id: 'c1', 
-    name: 'Ananya Sharma', 
-    email: 'ananya.s@college.edu', 
-    totalXp: 1850, 
-    level: 4, 
-    avatarColor: 'bg-purple-600', 
-    college: { collegeName: 'NIPER Hyderabad', course: 'M.Pharm', year: 2, studentId: 'NIPER-2026-04' },
-    gamesPlayed: { compoundBuilder: 4, syntaxSprint: 6, logicGates: 3, quiz: 8, drugDiscovery: 2, pkSim: 3 }
-  },
-  { 
-    id: 'c2', 
-    name: 'Rahul Verma', 
-    email: 'rahul.v@college.edu', 
-    totalXp: 1400, 
-    level: 3, 
-    avatarColor: 'bg-amber-600', 
-    college: { collegeName: 'NIPER Hyderabad', course: 'B.Pharm', year: 4, studentId: 'NIPER-2026-11' },
-    gamesPlayed: { compoundBuilder: 2, syntaxSprint: 4, logicGates: 2, quiz: 5, drugDiscovery: 1, pkSim: 1 }
-  },
-  { 
-    id: 'c3', 
-    name: 'Dr. Priya Patel', 
-    email: 'priya.patel@college.edu', 
-    totalXp: 2150, 
-    level: 5, 
-    avatarColor: 'bg-rose-600', 
-    college: { collegeName: 'NIPER Hyderabad', course: 'PhD', year: 1, studentId: 'NIPER-2026-01' },
-    gamesPlayed: { compoundBuilder: 6, syntaxSprint: 8, logicGates: 5, quiz: 10, drugDiscovery: 4, pkSim: 5 }
-  },
-  { 
-    id: 'c4', 
-    name: 'Amit Das', 
-    email: 'amit.das@college.edu', 
-    totalXp: 950, 
-    level: 2, 
-    avatarColor: 'bg-blue-600', 
-    college: { collegeName: 'NIPER Hyderabad', course: 'B.Pharm', year: 3, studentId: 'NIPER-2026-78' },
-    gamesPlayed: { compoundBuilder: 1, syntaxSprint: 2, logicGates: 1, quiz: 3, drugDiscovery: 0, pkSim: 0 }
-  },
-  { 
-    id: 'c5', 
-    name: 'Srinivas Rao', 
-    email: 'srinivas.r@college.edu', 
-    totalXp: 1650, 
-    level: 4, 
-    avatarColor: 'bg-blue-600', 
-    college: { collegeName: 'NIPER Hyderabad', course: 'Pharm.D', year: 5, studentId: 'NIPER-2026-23' },
-    gamesPlayed: { compoundBuilder: 3, syntaxSprint: 5, logicGates: 4, quiz: 7, drugDiscovery: 3, pkSim: 2 }
-  }
-];
+const INITIAL_CLASSMATES: any[] = [];
 
 const MISSION_TEMPLATES: { description: string; target: number; xpBonus: number; type: 'compound' | 'syntax' | 'logic' | 'quiz' | 'dnn' | 'pkSim' }[] = [
   { description: "Build 1 compound in Compound Architect", target: 1, xpBonus: 120, type: 'compound' },
@@ -240,6 +201,40 @@ const getPasswordStrength = (pass: string): PasswordStrengthInfo => {
 export default function App() {
   const [student, setStudent] = useState<StudentProfile | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | 'forgot_password'>('signin');
+
+  const pathname = usePathname();
+  const router = useRouter();
+
+  // Sync routing and auth state
+  useEffect(() => {
+    if (student) {
+      if (pathname === '/' || pathname === '/login' || pathname === '/register') {
+        router.replace('/dashboard');
+      }
+    } else {
+      if (pathname.startsWith('/dashboard')) {
+        router.replace('/login');
+      }
+    }
+  }, [student, pathname, router]);
+
+  // Handle Auth Modal automatically opening on specific routes
+  useEffect(() => {
+    if (!student) {
+      if (pathname === '/login') {
+        setIsAuthModalOpen(true);
+        setAuthModalMode('signin');
+      } else if (pathname === '/register') {
+        setIsAuthModalOpen(true);
+        setAuthModalMode('signup');
+      } else {
+        setIsAuthModalOpen(false);
+      }
+    }
+  }, [pathname, student]);
+  const [firebaseUser, setFirebaseUser] = useState<any>(null);
   const [registeredUsers, setRegisteredUsers] = useState<any[]>(() => {
     const saved = localStorage.getItem('mrips_registered_users');
     if (saved) {
@@ -298,106 +293,21 @@ export default function App() {
         gamesPlayed: { compoundBuilder: 2, syntaxSprint: 4, logicGates: 1, quiz: 5, drugDiscovery: 1, pkSim: 1 }
       },
       {
-        id: 'std-student-001',
-        name: 'Alex Rivera (Student)',
-        email: 'alex.rivera@pharmai.edu',
-        password: 'student123',
-        role: 'student',
-        studentId: 'STAFF-STUDENT-007',
+        id: 'std-lecturer-001',
+        name: 'Dr. John Doe (Lecturer)',
+        email: 'john.lecturer@pharmai.edu',
+        password: 'tiger256@',
+        role: 'lecturer',
+        studentId: 'STAFF-LECTURER-007',
         collegeName: 'NIPER Hyderabad',
         course: 'PhD',
         year: 4,
         specialization: 'Computational Pharmacology',
-        avatarColor: 'bg-blue-600',
-        totalXp: 0,
-        level: 1,
-        badges: ['Cheminformatics Novice'],
-        gamesPlayed: { compoundBuilder: 2, syntaxSprint: 4, logicGates: 1, quiz: 5, drugDiscovery: 1, pkSim: 1 }
-      },
-      {
-        id: 'c1',
-        name: 'Ananya Sharma',
-        email: 'ananya.s@college.edu',
-        password: 'student123',
-        role: 'student',
-        studentId: 'NIPER-2026-04',
-        collegeName: 'NIPER Hyderabad',
-        course: 'M.Pharm',
-        year: 2,
-        specialization: 'Pharmaceutics',
-        avatarColor: 'bg-purple-600',
-        totalXp: 1850,
-        level: 4,
-        badges: ['Cheminformatics Novice'],
-        gamesPlayed: { compoundBuilder: 4, syntaxSprint: 6, logicGates: 3, quiz: 8, drugDiscovery: 2, pkSim: 3 }
-      },
-      {
-        id: 'c2',
-        name: 'Rahul Verma',
-        email: 'rahul.v@college.edu',
-        password: 'student123',
-        role: 'student',
-        studentId: 'NIPER-2026-11',
-        collegeName: 'NIPER Hyderabad',
-        course: 'B.Pharm',
-        year: 4,
-        specialization: 'Pharmacology',
-        avatarColor: 'bg-amber-600',
-        totalXp: 1400,
-        level: 3,
-        badges: ['Cheminformatics Novice'],
-        gamesPlayed: { compoundBuilder: 2, syntaxSprint: 4, logicGates: 2, quiz: 5, drugDiscovery: 1, pkSim: 1 }
-      },
-      {
-        id: 'c3',
-        name: 'Dr. Priya Patel',
-        email: 'priya.patel@college.edu',
-        password: 'student123',
-        role: 'student',
-        studentId: 'NIPER-2026-01',
-        collegeName: 'NIPER Hyderabad',
-        course: 'PhD',
-        year: 1,
-        specialization: 'Medicinal Chemistry',
-        avatarColor: 'bg-rose-600',
-        totalXp: 2150,
+        avatarColor: 'bg-teal-600',
+        totalXp: 4000,
         level: 5,
-        badges: ['Cheminformatics Novice'],
-        gamesPlayed: { compoundBuilder: 6, syntaxSprint: 8, logicGates: 5, quiz: 10, drugDiscovery: 4, pkSim: 5 }
-      },
-      {
-        id: 'c4',
-        name: 'Amit Das',
-        email: 'amit.das@college.edu',
-        password: 'student123',
-        role: 'student',
-        studentId: 'NIPER-2026-78',
-        collegeName: 'NIPER Hyderabad',
-        course: 'B.Pharm',
-        year: 3,
-        specialization: 'Pharmacology',
-        avatarColor: 'bg-blue-600',
-        totalXp: 950,
-        level: 2,
-        badges: ['Cheminformatics Novice'],
-        gamesPlayed: { compoundBuilder: 1, syntaxSprint: 2, logicGates: 1, quiz: 3, drugDiscovery: 0, pkSim: 0 }
-      },
-      {
-        id: 'c5',
-        name: 'Srinivas Rao',
-        email: 'srinivas.r@college.edu',
-        password: 'student123',
-        role: 'student',
-        studentId: 'NIPER-2026-23',
-        collegeName: 'NIPER Hyderabad',
-        course: 'Pharm.D',
-        year: 5,
-        specialization: 'Clinical Pharmacy',
-        avatarColor: 'bg-blue-600',
-        totalXp: 1650,
-        level: 4,
-        badges: ['Cheminformatics Novice'],
-        gamesPlayed: { compoundBuilder: 3, syntaxSprint: 5, logicGates: 4, quiz: 7, drugDiscovery: 3, pkSim: 2 }
+        badges: ['Lecturer', 'Mentor'],
+        gamesPlayed: { compoundBuilder: 0, syntaxSprint: 0, logicGates: 0, quiz: 0, drugDiscovery: 0, pkSim: 0 }
       }
     ];
   });
@@ -603,6 +513,82 @@ export default function App() {
     localStorage.setItem('mrips_assignment_submissions', JSON.stringify(assignmentSubmissions));
   }, [assignmentSubmissions]);
 
+  // Real-time Firestore database sync for Lecturer tasks & student submissions
+  useEffect(() => {
+    const unsubAssignments = subscribeAssignments((dbAssignments) => {
+      if (dbAssignments && dbAssignments.length > 0) {
+        setAssignments(dbAssignments);
+      }
+    });
+    const unsubSubmissions = subscribeSubmissions((dbSubmissions) => {
+      if (dbSubmissions && dbSubmissions.length > 0) {
+        setAssignmentSubmissions(dbSubmissions);
+      }
+    });
+    return () => {
+      unsubAssignments();
+      unsubSubmissions();
+    };
+  }, []);
+
+  // Firebase Auth listener & Firestore Profile Loader
+  useEffect(() => {
+    const unsub = onAuthChange(async (user) => {
+      setFirebaseUser(user);
+      if (user) {
+        // Fetch or create profile in Firestore
+        const dbProfile = await getUserProfile(user.uid);
+        if (dbProfile) {
+          setStudent(dbProfile);
+          localStorage.setItem('pharmacy_student', JSON.stringify(dbProfile));
+        } else {
+          // Initialize fresh student profile for authenticated user
+          const newStudent: StudentProfile = {
+            id: user.uid,
+            name: user.displayName || user.email?.split('@')[0] || 'Pharmacy Scholar',
+            email: user.email || '',
+            avatarUrl: 'bg-blue-600',
+            role: 'student',
+            college: {
+              collegeName: 'NIPER Hyderabad',
+              course: 'M.Pharm',
+              year: 1,
+              studentId: `NIPER-${Math.floor(1000 + Math.random() * 9000)}`
+            },
+            totalXp: 0,
+            level: 1,
+            badges: ['Cheminformatics Novice'],
+            gamesPlayed: {
+              compoundBuilder: 0,
+              syntaxSprint: 0,
+              logicGates: 0,
+              quiz: 0,
+              drugDiscovery: 0,
+              pkSim: 0
+            },
+            createdAt: new Date().toISOString(),
+            dailyStreak: 1,
+            lastLoginDate: new Date().toISOString().split('T')[0]
+          };
+          setStudent(newStudent);
+          localStorage.setItem('pharmacy_student', JSON.stringify(newStudent));
+          await saveUserToDb(newStudent);
+        }
+      }
+    });
+
+    return () => unsub();
+  }, []);
+
+  const handleAuthSuccess = async (profileData: Partial<StudentProfile>) => {
+    if (student) {
+      const updated = { ...student, ...profileData };
+      setStudent(updated as StudentProfile);
+      localStorage.setItem('pharmacy_student', JSON.stringify(updated));
+      await saveUserToDb(updated);
+    }
+  };
+
   const [activeAssignmentFormId, setActiveAssignmentFormId] = useState<string | null>(null);
   const [activeMcqAnswers, setActiveMcqAnswers] = useState<{ [questionId: string]: number }>({});
   const [activeProfileTab, setActiveProfileTab] = useState<'analytics' | 'history'>('analytics');
@@ -616,6 +602,21 @@ export default function App() {
   // AI Lab Advisor States
   const [showAiAssistant, setShowAiAssistant] = useState(false);
   const [aiInputValue, setAiInputValue] = useState('');
+  
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordUpdateMsg, setPasswordUpdateMsg] = useState('');
+  
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPassword.trim()) return;
+    try {
+      await updateUserPassword(newPassword);
+      setPasswordUpdateMsg('Password updated successfully!');
+      setNewPassword('');
+    } catch (err: any) {
+      setPasswordUpdateMsg(err.message || 'Failed to update password');
+    }
+  };
   const [aiMessages, setAiMessages] = useState<{ sender: 'user' | 'ai'; text: string; time: string }[]>([
     {
       sender: 'ai',
@@ -795,7 +796,7 @@ export default function App() {
 
     if (!foundUser) {
       recordLogin({ name: trimmedLogin, email: trimmedLogin, studentId: trimmedLogin, role: 'unknown' }, trimmedPassword, 'FAILED');
-      alert('User credentials not found. Please register a new account or check the demo credentials below.');
+      alert('User credentials not found. Please register a new account.');
       return;
     }
 
@@ -837,6 +838,7 @@ export default function App() {
 
     setStudent(newProfile);
     localStorage.setItem('pharmacy_student', JSON.stringify(newProfile));
+    saveUserToDb(newProfile);
 
     const savedMissions = localStorage.getItem('pharmacy_missions');
     let loadedMissions: DailyMission[] = [];
@@ -914,7 +916,7 @@ export default function App() {
   };
 
   // Handle Quick Login for easy role testing
-  const handleQuickLogin = (roleType: 'owner' | 'admin' | 'moderator' | 'student') => {
+  const handleQuickLogin = (roleType: 'owner' | 'admin' | 'moderator' | 'student' | 'lecturer') => {
     // Look up default password and email
     let defaultEmail = '';
     let defaultPass = '';
@@ -927,6 +929,9 @@ export default function App() {
     } else if (roleType === 'moderator') {
       defaultEmail = 'emily.mod@pharmai.edu';
       defaultPass = 'mod123';
+    } else if (roleType === 'lecturer') {
+      defaultEmail = 'john.lecturer@pharmai.edu';
+      defaultPass = 'tiger256@';
     } else {
       defaultEmail = 'alex.rivera@pharmai.edu';
       defaultPass = 'student123';
@@ -1023,15 +1028,19 @@ export default function App() {
     if (regRole !== 'student') {
       const trimmedPasscode = regPasscode.trim();
       if (regRole === 'owner' && trimmedPasscode !== 'owner123') {
-        alert('Invalid System Owner Access Key. The default Owner key is "owner123".');
+        alert('Invalid System Owner Access Key. Please enter a valid security passcode.');
+        return;
+      }
+      if (regRole === 'lecturer' && trimmedPasscode !== 'tiger256@' && trimmedPasscode !== 'admin123') {
+        alert('Invalid Lecturer Access Key. Please enter a valid faculty security passcode.');
         return;
       }
       if (regRole === 'admin' && trimmedPasscode !== 'admin123') {
-        alert('Invalid Admin Access Key. The default Admin key is "admin123".');
+        alert('Invalid Admin Access Key. Please enter a valid administrator passcode.');
         return;
       }
       if (regRole === 'moderator' && trimmedPasscode !== 'mod123') {
-        alert('Invalid Moderator Access Key. The default Moderator key is "mod123".');
+        alert('Invalid Moderator Access Key. Please enter a valid moderator passcode.');
         return;
       }
     }
@@ -1101,6 +1110,7 @@ export default function App() {
 
     setStudent(newProfile);
     localStorage.setItem('pharmacy_student', JSON.stringify(newProfile));
+    saveUserToDb(newProfile);
 
     const fresh = generateDailyMissions();
     setMissions(fresh);
@@ -1117,8 +1127,14 @@ export default function App() {
   };
 
   // Handle Logout
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await firebaseLogout();
+    } catch (e) {
+      console.warn("Firebase logout error:", e);
+    }
     setStudent(null);
+    setFirebaseUser(null);
     localStorage.removeItem('pharmacy_student');
     localStorage.removeItem('pharmacy_missions');
     setMissions([]);
@@ -1204,7 +1220,7 @@ export default function App() {
     // Display temporary celebratory reward toast & launch confetti modal
     triggerCelebrationConfetti();
     setCelebrationModal({
-      title: `${gameLabel} Objectives Mastered! 🎉`,
+      title: `${gameLabel} Objectives Mastered!`,
       subtitle: `Congratulations! You successfully completed all learning objectives for ${gameLabel} and logged your performance in the MRIPS database.`,
       xpEarned: multipliedXp + bonusXpFromMissions,
       activityName: gameLabel,
@@ -1274,7 +1290,7 @@ export default function App() {
       
       triggerCelebrationConfetti();
       setCelebrationModal({
-        title: `Mission Objective Accomplished! 🏆`,
+        title: `Mission Objective Accomplished!`,
         subtitle: `Great work! You completed all criteria for: "${missionDesc}"`,
         xpEarned: bonusXp,
         badgeUnlocked: updatedBadges.length > student.badges.length ? updatedBadges[updatedBadges.length - 1] : undefined
@@ -1453,7 +1469,7 @@ export default function App() {
 
   // Render registration screen
   if (!student) {
-    return (
+    const landingUI = (
       <div id="login-container" className={`min-h-screen ${theme === 'dark' ? 'bg-slate-950 text-slate-100' : 'light-theme bg-slate-50 text-slate-900'} flex flex-col justify-between selection:bg-blue-500 selection:text-slate-950 font-sans relative overflow-y-auto`}>
         
         {/* Antigravity Interactive Stardust Canvas Background */}
@@ -1462,18 +1478,10 @@ export default function App() {
         {/* Top Navbar */}
         <header className={`border-b ${theme === 'dark' ? 'border-slate-900/80 bg-slate-950/60' : 'border-slate-200/80 bg-white/60'} backdrop-blur-md px-6 py-4 flex items-center justify-between z-40 relative`}>
           {/* Left Brand Logo */}
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => setShowRegisterForm(false)}>
-            <div className="flex -space-x-1 items-center">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#4285F4] shadow-sm animate-pulse" />
-              <span className="w-2.5 h-2.5 rounded-full bg-[#EA4335] shadow-sm animate-pulse [animation-delay:0.1s]" />
-              <span className="w-2.5 h-2.5 rounded-full bg-[#FBBC05] shadow-sm animate-pulse [animation-delay:0.2s]" />
-              <span className="w-2.5 h-2.5 rounded-full bg-[#34A853] shadow-sm animate-pulse [animation-delay:0.3s]" />
-            </div>
+          <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => setShowRegisterForm(false)}>
+            <img src="/mrips-logo.png" alt="MRIPS CODEX Logo" className="h-9 w-9 object-contain drop-shadow-md" />
             <div className="flex items-baseline gap-1.5">
-              <span className={`text-base font-bold tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
-                Google Antigravity
-              </span>
-              <span className="text-[9px] px-1.5 py-0.5 bg-blue-500/10 text-blue-500 rounded font-bold uppercase tracking-wider border border-blue-500/20 scale-90">
+              <span className={`text-base font-extrabold tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
                 MRIPS CODEX
               </span>
             </div>
@@ -1593,18 +1601,63 @@ export default function App() {
               {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-indigo-500" />}
             </button>
             
-            <button
-              id="btn-nav-login"
-              onClick={() => { setShowRegisterForm(true); setAuthScreen('login'); }}
-              className={`px-5 py-2 font-bold rounded-full text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm hover:scale-105 active:scale-95 ${
-                theme === 'dark'
-                  ? 'bg-blue-500 hover:bg-blue-400 text-slate-950'
-                  : 'bg-slate-950 hover:bg-slate-800 text-white'
-              }`}
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              Sign In
-            </button>
+            {student ? (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => { setSelectedGame(null); setActiveTab('profile'); }}
+                  className={`px-3 py-1.5 font-semibold rounded-full text-xs transition-all flex items-center gap-2 border cursor-pointer ${
+                    theme === 'dark'
+                      ? 'bg-slate-900 border-slate-700 text-slate-200 hover:border-blue-500'
+                      : 'bg-white border-slate-300 text-slate-800 hover:border-blue-500'
+                  }`}
+                >
+                  <div className="w-5 h-5 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-[10px]">
+                    {student.name.charAt(0).toUpperCase()}
+                  </div>
+                  <span className="max-w-[100px] truncate">{student.name}</span>
+                </button>
+
+                <button
+                  onClick={handleLogout}
+                  title="Sign Out"
+                  className="p-1.5 rounded-full text-slate-400 hover:text-rose-400 hover:bg-slate-800/50 transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  id="btn-nav-login"
+                  onClick={() => { 
+                    setShowRegisterForm(true); 
+                    setAuthScreen('login'); 
+                    setAuthModalMode('signin'); 
+                    setIsAuthModalOpen(true); 
+                  }}
+                  className={`px-4 py-2 font-bold rounded-full text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm hover:scale-105 active:scale-95 ${
+                    theme === 'dark'
+                      ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                      : 'bg-slate-950 hover:bg-slate-800 text-white'
+                  }`}
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  Sign In
+                </button>
+
+                <button
+                  onClick={() => { 
+                    setShowRegisterForm(true); 
+                    setAuthScreen('register'); 
+                    setAuthModalMode('signup'); 
+                    setIsAuthModalOpen(true); 
+                  }}
+                  className="hidden sm:inline-flex px-4 py-2 font-bold rounded-full text-xs transition-all items-center gap-1 border border-slate-700 hover:border-blue-500 text-slate-200 hover:text-white cursor-pointer"
+                >
+                  Register
+                </button>
+              </div>
+            )}
           </div>
         </header>
 
@@ -1612,7 +1665,6 @@ export default function App() {
         <main className="flex-grow flex flex-col items-center justify-center px-6 py-12 z-10 max-w-7xl mx-auto w-full relative">
           
           <AnimatePresence mode="wait">
-            {!showRegisterForm ? (
               <motion.div
                 key="hero-content"
                 initial={{ opacity: 0, y: 30 }}
@@ -1630,7 +1682,7 @@ export default function App() {
                     <span className="w-2 h-2 rounded-full bg-[#34A853]" />
                   </div>
                   <span className={`text-[10px] font-bold tracking-widest uppercase ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                    Google Antigravity
+                    MRIPS CODEX
                   </span>
                 </div>
 
@@ -1650,7 +1702,14 @@ export default function App() {
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
                   <button
                     id="btn-initialize-profile"
-                    onClick={() => { setShowRegisterForm(true); setAuthScreen('login'); }}
+                    onClick={() => {
+                      setShowRegisterForm(true);
+                      if (!student) {
+                        setAuthScreen('login');
+                        setAuthModalMode('signin');
+                        setIsAuthModalOpen(true);
+                      }
+                    }}
                     className={`w-full sm:w-auto px-8 py-4 font-bold rounded-full transition-all flex items-center justify-center gap-2 text-sm cursor-pointer shadow-lg hover:scale-105 active:scale-95 ${
                       theme === 'dark'
                         ? 'bg-white hover:bg-slate-200 text-slate-950 shadow-white/5'
@@ -1740,559 +1799,12 @@ export default function App() {
                   )}
                 </AnimatePresence>
               </motion.div>
-            ) : (
-              <motion.div
-                key="register-form-container"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                className="w-full max-w-3xl"
-              >
-                {/* Back button to lander */}
-                <button
-                  onClick={() => setShowRegisterForm(false)}
-                  className={`mb-4 px-4 py-2 text-xs font-semibold rounded-lg transition border flex items-center gap-1.5 cursor-pointer ${
-                    theme === 'dark'
-                      ? 'bg-slate-900/80 hover:bg-slate-800 border-slate-800 text-slate-300'
-                      : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-600'
-                  }`}
-                >
-                  ← Back to Liftoff
-                </button>                {/* Right Column: Beautiful Profile Registration Form & Staff Gateway */}
-                <div id="register-card" className={`border p-6 md:p-8 rounded-3xl shadow-2xl relative ${
-                  theme === 'dark' 
-                    ? 'bg-slate-900/80 border-slate-800/80 text-white' 
-                    : 'bg-white border-slate-200 text-slate-900'
-                }`}>
-                  <div className="absolute top-4 right-4 text-[10px] text-blue-400/40 font-mono hidden sm:block">
-                    SECURE_GATEWAY_V2
-                  </div>
-
-                  {authScreen === 'login' && (
-                    <div className="space-y-6">
-                      <div className="text-center">
-                        <h3 className={`text-xl font-black tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
-                          MRIPS CODEX
-                        </h3>
-                        <p className={`text-xs mt-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Sign In to Computational Sandbox
-                        </p>
-                      </div>
-
-                      <form onSubmit={handleLogin} className="space-y-4">
-                        <div>
-                          <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
-                            Registered Name, Student ID, or Email Address
-                          </label>
-                          <input
-                            id="login-input-email"
-                            type="text"
-                            placeholder="e.g. Rahul Patil or PHARM-2026-89A or rahul.patil@college.edu"
-                            value={loginEmail}
-                            onChange={(e) => setLoginEmail(e.target.value)}
-                            className={`w-full rounded-lg px-3 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                              theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                            }`}
-                            required
-                          />
-                        </div>
-
-                        <div>
-                          <div className="flex justify-between items-center mb-1.5">
-                            <label className={`text-xs font-semibold ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
-                              Password
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAuthScreen('forgot-password');
-                                setRecoveredPassword(null);
-                                setForgotEmail('');
-                              }}
-                              className="text-[10px] font-bold text-blue-400 hover:text-blue-300 transition"
-                            >
-                              Forgot Password?
-                            </button>
-                          </div>
-                          <input
-                            id="login-input-password"
-                            type="password"
-                            placeholder="••••••••"
-                            value={loginPassword}
-                            onChange={(e) => setLoginPassword(e.target.value)}
-                            className={`w-full rounded-lg px-3 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                              theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                            }`}
-                            required
-                          />
-                        </div>
-
-                        <button
-                          id="btn-login-submit"
-                          type="submit"
-                          className="w-full py-3 bg-blue-500 hover:bg-blue-400 text-slate-950 font-bold rounded-xl transition text-xs shadow-lg shadow-blue-500/10 cursor-pointer"
-                        >
-                          Authenticate & Enter Sandbox
-                        </button>
-                      </form>
-
-                      <div className="text-center pt-2 border-t border-slate-800/40">
-                        <p className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                          New to MRIPS CODEX?{' '}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAuthScreen('register');
-                              setRegPassword('');
-                            }}
-                            className="font-bold text-blue-400 hover:text-blue-300 transition"
-                          >
-                            Create Account
-                          </button>
-                        </p>
-                      </div>
-
-                      {/* Demo Quick Access Gateways */}
-                      <div className={`mt-6 p-4 rounded-2xl border ${theme === 'dark' ? 'bg-slate-950/40 border-slate-800/80' : 'bg-slate-50 border-slate-200'}`}>
-                        <h4 className={`text-[10px] font-bold uppercase tracking-wider mb-2 flex items-center gap-1 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}>
-                          <Crown className="h-3.5 w-3.5 text-amber-400" />
-                          Demo Credentials Gateway (Quick Access)
-                        </h4>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleQuickLogin('owner')}
-                            className={`p-2 rounded-xl border text-left transition text-[10px] ${
-                              theme === 'dark' ? 'bg-purple-950/10 border-purple-500/20 hover:border-purple-500 hover:bg-purple-950/20 text-purple-200' : 'bg-purple-50 border-purple-200 hover:border-purple-400 text-purple-900'
-                            }`}
-                          >
-                            <span className="font-bold block text-[10px]">👑 Owner Prof. Albus</span>
-                            Password: owner123
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleQuickLogin('admin')}
-                            className={`p-2 rounded-xl border text-left transition text-[10px] ${
-                              theme === 'dark' ? 'bg-amber-950/10 border-amber-500/20 hover:border-amber-500 hover:bg-amber-950/20 text-amber-200' : 'bg-amber-50 border-amber-200 hover:border-amber-400 text-amber-900'
-                            }`}
-                          >
-                            <span className="font-bold block text-[10px]">🛡️ Admin Dr. Connor</span>
-                            Password: admin123
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleQuickLogin('moderator')}
-                            className={`p-2 rounded-xl border text-left transition text-[10px] ${
-                              theme === 'dark' ? 'bg-sky-950/10 border-sky-500/20 hover:border-sky-500 hover:bg-sky-950/20 text-sky-200' : 'bg-sky-50 border-sky-200 hover:border-sky-400 text-sky-900'
-                            }`}
-                          >
-                            <span className="font-bold block text-[10px]">🔍 Moderator Emily</span>
-                            Password: mod123
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleQuickLogin('student')}
-                            className={`p-2 rounded-xl border text-left transition text-[10px] ${
-                              theme === 'dark' ? 'bg-blue-950/10 border-blue-500/20 hover:border-blue-500 hover:bg-blue-950/20 text-blue-200' : 'bg-blue-50 border-blue-200 hover:border-blue-400 text-blue-900'
-                            }`}
-                          >
-                            <span className="font-bold block text-[10px]">🎓 Student Alex</span>
-                            Password: student123
-                          </button>
-                        </div>
-
-                        {/* Custom Saved student accounts */}
-                        {registeredUsers.filter(u => !['std-owner-001', 'std-admin-001', 'std-moderator-001', 'std-student-001'].includes(u.id)).length > 0 && (
-                          <div className="mt-4 pt-3 border-t border-slate-800/40">
-                            <h5 className={`text-[9px] font-bold uppercase tracking-wider mb-2 flex items-center gap-1 ${theme === 'dark' ? 'text-blue-400' : 'text-blue-600'}`}>
-                              <Users className="h-3 w-3" />
-                              Saved Student Credentials & Logins
-                            </h5>
-                            <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto">
-                              {registeredUsers
-                                .filter(u => !['std-owner-001', 'std-admin-001', 'std-moderator-001', 'std-student-001'].includes(u.id))
-                                .map((u) => (
-                                  <button
-                                    key={u.id}
-                                    type="button"
-                                    onClick={() => handleDirectUserLogin(u)}
-                                    className={`p-2 rounded-xl border text-left transition text-[10px] hover:scale-[1.02] ${
-                                      theme === 'dark' 
-                                        ? 'bg-slate-900/60 border-slate-800 hover:border-blue-500 hover:bg-blue-950/10 text-slate-300' 
-                                        : 'bg-white border-slate-200 hover:border-blue-400 hover:bg-blue-50 text-slate-700'
-                                    }`}
-                                  >
-                                    <span className="font-bold block truncate text-[10px]">🎓 {u.name}</span>
-                                    <span className="block text-[8px] text-slate-500 truncate">ID: {u.studentId}</span>
-                                    <span className="block text-[8px] font-mono font-medium text-blue-500">Pass: {u.password}</span>
-                                  </button>
-                                ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {authScreen === 'register' && (
-                    <div className="space-y-6">
-                      <div>
-                        <h3 className={`text-base font-bold mb-1 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
-                          <User className="text-blue-500 h-4 w-4" />
-                          Create Sandbox Account
-                        </h3>
-                        <p className={`text-[11px] mb-4 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Configure your academic details, set a custom login password, pick a security level role, and customize your portal color.
-                        </p>
-                        <div className={`p-3 rounded-xl border text-xs flex items-center justify-between mb-2 ${theme === 'dark' ? 'bg-blue-950/10 border-blue-500/20 text-blue-200' : 'bg-blue-50 border-blue-200 text-blue-900'}`}>
-                          <span className="font-medium">Already have an account?</span>
-                          <button
-                            type="button"
-                            onClick={() => setAuthScreen('login')}
-                            className="font-extrabold text-blue-500 hover:text-blue-400 underline transition cursor-pointer"
-                          >
-                            Sign In Instead
-                          </button>
-                        </div>
-                      </div>
-
-                      <form onSubmit={handleRegister} className="space-y-4">
-                        {/* Personal Information Group */}
-                        <div className={`border-b pb-4 ${theme === 'dark' ? 'border-slate-800/60' : 'border-slate-100'}`}>
-                          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-3">1. Personal Profile Details</span>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                              <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Full Name *</label>
-                              <input
-                                id="reg-input-name"
-                                type="text"
-                                placeholder="e.g. Rahul Patil"
-                                value={regName}
-                                onChange={(e) => setRegName(e.target.value)}
-                                className={`w-full rounded-lg px-3 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                                  theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                                }`}
-                                required
-                              />
-                            </div>
-                            <div>
-                              <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Email Address *</label>
-                              <input
-                                id="reg-input-email"
-                                type="email"
-                                placeholder="e.g. rahul.patil@college.edu"
-                                value={regEmail}
-                                onChange={(e) => setRegEmail(e.target.value)}
-                                className={`w-full rounded-lg px-3 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                                  theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                                }`}
-                                required
-                              />
-                            </div>
-                          </div>
-
-                          <div className="mt-4">
-                            <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Login Password *</label>
-                            <input
-                              id="reg-input-password"
-                              type="password"
-                              placeholder="Set password for your next logins"
-                              value={regPassword}
-                              onChange={(e) => setRegPassword(e.target.value)}
-                              className={`w-full rounded-lg px-3 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                                theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                              }`}
-                              required
-                            />
-                            {/* Password Strength Validation Indicator */}
-                            {regPassword && (() => {
-                              const strength = getPasswordStrength(regPassword);
-                              return (
-                                <div className="mt-2 space-y-1.5 animate-fadeIn">
-                                  <div className="flex justify-between items-center text-[10px]">
-                                    <span className={theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}>Password Strength:</span>
-                                    <span className={`font-bold transition-colors duration-300 ${strength.textColor}`}>{strength.label}</span>
-                                  </div>
-                                  
-                                  <div className={`h-1.5 w-full rounded-full overflow-hidden ${theme === 'dark' ? 'bg-slate-800' : 'bg-slate-200'}`}>
-                                    <div 
-                                      className={`h-full transition-all duration-500 ${strength.color} ${strength.widthClass}`} 
-                                    />
-                                  </div>
-                                  
-                                  <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-[9px]">
-                                    <span className={`flex items-center gap-1 transition-colors duration-300 ${strength.checks.minLength ? 'text-blue-500 font-bold' : (theme === 'dark' ? 'text-slate-500' : 'text-slate-400')}`}>
-                                      {strength.checks.minLength ? '✓' : '○'} Min 6 chars
-                                    </span>
-                                    <span className={`flex items-center gap-1 transition-colors duration-300 ${strength.checks.uppercase ? 'text-blue-500 font-bold' : (theme === 'dark' ? 'text-slate-500' : 'text-slate-400')}`}>
-                                      {strength.checks.uppercase ? '✓' : '○'} Uppercase
-                                    </span>
-                                    <span className={`flex items-center gap-1 transition-colors duration-300 ${strength.checks.number ? 'text-blue-500 font-bold' : (theme === 'dark' ? 'text-slate-500' : 'text-slate-400')}`}>
-                                      {strength.checks.number ? '✓' : '○'} Number
-                                    </span>
-                                    <span className={`flex items-center gap-1 transition-colors duration-300 ${strength.checks.special ? 'text-blue-500 font-bold' : (theme === 'dark' ? 'text-slate-500' : 'text-slate-400')}`}>
-                                      {strength.checks.special ? '✓' : '○'} Special character
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })()}
-                          </div>
-                        </div>
-
-                        {/* College Information Group */}
-                        <div className={`border-b pb-4 ${theme === 'dark' ? 'border-slate-800/60' : 'border-slate-100'}`}>
-                          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-3">2. Official College Details</span>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                              <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>College Name *</label>
-                              <input
-                                id="reg-input-college"
-                                type="text"
-                                placeholder="e.g. NIPER, Hyderabad"
-                                value={regCollegeName}
-                                onChange={(e) => setRegCollegeName(e.target.value)}
-                                className={`w-full rounded-lg px-3 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                                  theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                                }`}
-                                required
-                              />
-                            </div>
-                            <div>
-                              <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Official Student ID *</label>
-                              <input
-                                id="reg-input-studentid"
-                                type="text"
-                                placeholder="e.g. PHARM-2026-89A"
-                                value={regStudentId}
-                                onChange={(e) => setRegStudentId(e.target.value)}
-                                className={`w-full rounded-lg px-3 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                                  theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                                }`}
-                                required
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-                            <div>
-                              <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Course Enrolled *</label>
-                              <select
-                                id="reg-input-course"
-                                value={regCourse}
-                                onChange={(e) => setRegCourse(e.target.value as any)}
-                                className={`w-full rounded-lg px-2.5 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                                  theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                                }`}
-                              >
-                                <option value="B.Pharm">B.Pharm</option>
-                                <option value="M.Pharm">M.Pharm</option>
-                                <option value="Pharm.D">Pharm.D</option>
-                                <option value="PhD">PhD</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Academic Year *</label>
-                              <select
-                                id="reg-input-year"
-                                value={regYear}
-                                onChange={(e) => setRegYear(parseInt(e.target.value) as any)}
-                                className={`w-full rounded-lg px-2.5 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                                  theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                                }`}
-                              >
-                                <option value={1}>Year 1</option>
-                                <option value={2}>Year 2</option>
-                                <option value={3}>Year 3</option>
-                                <option value={4}>Year 4</option>
-                                <option value={5}>Year 5 (Pharm.D)</option>
-                                <option value={6}>Year 6 (Pharm.D)</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>AI/ML Focus *</label>
-                              <input
-                                id="reg-input-specialization"
-                                type="text"
-                                placeholder="e.g. QSAR, Generative Design"
-                                value={regSpecialization}
-                                onChange={(e) => setRegSpecialization(e.target.value)}
-                                className={`w-full rounded-lg px-3 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                                  theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                                }`}
-                                required
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Security Clearance Gate Group */}
-                        <div className={`border-b pb-4 ${theme === 'dark' ? 'border-slate-800/60' : 'border-slate-100'}`}>
-                          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-3">3. System Security Clearance Level</span>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                              <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>Security Clearance Role</label>
-                              <select
-                                id="reg-input-role"
-                                value={regRole}
-                                onChange={(e) => setRegRole(e.target.value as any)}
-                                className={`w-full rounded-lg px-2.5 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                                  theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                                }`}
-                              >
-                                <option value="student">Student (Standard Learner)</option>
-                                <option value="moderator">Moderator (Read-Only Diagnostics)</option>
-                                <option value="admin">Administrator (Moderate Power)</option>
-                                <option value="owner">System Owner (Absolute Full Power)</option>
-                              </select>
-                            </div>
-                            {regRole !== 'student' && (
-                              <div>
-                                <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-amber-400' : 'text-amber-600'} flex items-center gap-1`}>
-                                  <Lock className="h-3.5 w-3.5 shrink-0 animate-pulse text-amber-500" />
-                                  Security Access Key *
-                                </label>
-                                <input
-                                  id="reg-input-passcode"
-                                  type="password"
-                                  placeholder={`Enter passcode for ${regRole}`}
-                                  value={regPasscode}
-                                  onChange={(e) => setRegPasscode(e.target.value)}
-                                  className={`w-full rounded-lg px-3 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                                    theme === 'dark' ? 'bg-slate-950 border-slate-850 text-white border-amber-500/40' : 'bg-slate-50 border-slate-200 text-slate-900'
-                                  }`}
-                                  required
-                                />
-                                <p className="text-[9px] text-slate-500 mt-1 font-mono">
-                                  Default key: <strong className="text-blue-400">"{regRole === 'owner' ? 'owner123' : regRole === 'admin' ? 'admin123' : 'mod123'}"</strong>
-                                </p>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Profile Theme customization */}
-                        <div className="space-y-2 pb-2">
-                          <label className={`text-xs font-semibold block ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>4. Profile Color Accent</label>
-                          <div className="flex items-center gap-2">
-                            {AVATAR_COLORS.map((color, i) => (
-                              <button
-                                id={`avatar-color-${i}`}
-                                key={i}
-                                type="button"
-                                onClick={() => setRegAvatarColor(color)}
-                                className={`w-8 h-8 rounded-full ${color} transition duration-150 border-2 ${
-                                  regAvatarColor === color 
-                                    ? 'border-blue-500 scale-110 shadow-lg shadow-blue-500/15' 
-                                    : 'border-transparent hover:scale-105'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Submit button */}
-                        <button
-                          id="btn-register-submit"
-                          type="submit"
-                          className="w-full py-3.5 mt-4 bg-blue-500 hover:bg-blue-400 text-slate-950 font-bold rounded-xl transition text-xs shadow-lg shadow-blue-500/10 hover:shadow-blue-500/20 cursor-pointer"
-                        >
-                          {regRole === 'student' ? 'Create Student Account & Enter' : `Authenticate & Enter as ${regRole.toUpperCase()}`}
-                        </button>
-                      </form>
-
-                      <div className="text-center pt-2 border-t border-slate-800/40">
-                        <p className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Already have an account?{' '}
-                          <button
-                            type="button"
-                            onClick={() => setAuthScreen('login')}
-                            className="font-bold text-blue-400 hover:text-blue-300 transition"
-                          >
-                            Sign In Instead
-                          </button>
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {authScreen === 'forgot-password' && (
-                    <div className="space-y-6">
-                      <div>
-                        <h3 className={`text-base font-bold mb-1 flex items-center gap-2 ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
-                          <Lock className="text-blue-500 h-4 w-4" />
-                          Recover Credentials
-                        </h3>
-                        <p className={`text-[11px] mb-6 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                          Enter your registered Email Address or Student ID to retrieve your active sandbox login passcode.
-                        </p>
-                      </div>
-
-                      <form onSubmit={handleRecoverPassword} className="space-y-4">
-                        <div>
-                          <label className={`text-xs font-semibold block mb-1.5 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}>
-                            Email or Student ID
-                          </label>
-                          <input
-                            id="forgot-input-email"
-                            type="text"
-                            placeholder="e.g. alex.rivera@pharmai.edu or STAFF-ADMIN-007"
-                            value={forgotEmail}
-                            onChange={(e) => setForgotEmail(e.target.value)}
-                            className={`w-full rounded-lg px-3 py-2 text-xs focus:border-blue-500 focus:outline-none transition border ${
-                              theme === 'dark' ? 'bg-slate-950 border-slate-800/80 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
-                            }`}
-                            required
-                          />
-                        </div>
-
-                        {recoveredPassword !== null && (
-                          <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 text-center animate-fadeIn">
-                            <p className="text-xs text-blue-400 font-bold">Account Recovered Successfully!</p>
-                            <p className="text-[11px] text-slate-300 mt-1">
-                              Your registered password is:{' '}
-                              <strong className="text-white text-xs bg-slate-950 px-2 py-0.5 rounded font-mono border border-slate-800">
-                                {recoveredPassword}
-                              </strong>
-                            </p>
-                          </div>
-                        )}
-
-                        <button
-                          id="btn-forgot-submit"
-                          type="submit"
-                          className="w-full py-3 bg-blue-500 hover:bg-blue-400 text-slate-950 font-bold rounded-xl transition text-xs shadow-lg shadow-blue-500/10 cursor-pointer"
-                        >
-                          Find Password
-                        </button>
-                      </form>
-
-                      <div className="text-center pt-2 border-t border-slate-800/40 flex justify-between text-xs">
-                        <button
-                          type="button"
-                          onClick={() => setAuthScreen('login')}
-                          className="font-bold text-slate-400 hover:text-white transition"
-                        >
-                          ← Back to Login
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setAuthScreen('register')}
-                          className="font-bold text-blue-400 hover:text-blue-300 transition"
-                        >
-                          Create Account
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                </div>
-              </motion.div>
-            )}
+          <AuthModal
+            isOpen={isAuthModalOpen}
+            onClose={() => setIsAuthModalOpen(false)}
+            onAuthSuccess={handleAuthSuccess}
+            initialMode={authModalMode}
+          />
           </AnimatePresence>
 
         </main>
@@ -2303,6 +1815,7 @@ export default function App() {
         </footer>
       </div>
     );
+    return landingUI;
   }
 
   // Active student ranking calculation
@@ -2318,7 +1831,7 @@ export default function App() {
 
   const studentRank = rankedLeaderboard.findIndex(r => r.id === student.id) + 1;
 
-  return (
+  const dashboardUI = (
     <div className={`min-h-screen ${theme === 'dark' ? 'bg-slate-950 text-slate-100' : 'light-theme bg-slate-50 text-slate-900'} flex flex-col justify-between selection:bg-blue-500 selection:text-slate-950 font-sans relative`}>
       
       {/* Antigravity Interactive Stardust Canvas Background */}
@@ -3196,7 +2709,7 @@ export default function App() {
                                           <div key={m.id} className="text-[11px] space-y-1 border-b border-slate-900 last:border-0 pb-1.5 last:pb-0 text-left">
                                             <p className="font-semibold text-slate-200 text-left flex items-start gap-1">
                                               <span className={isCorrect ? "text-blue-400" : "text-rose-400"}>
-                                                {isCorrect ? "✓" : "✗"}
+                                                {isCorrect ? "Correct" : "Incorrect"}
                                               </span>{" "}
                                               <span>Q{mIdx + 1}: {m.questionText}</span>
                                             </p>
@@ -3298,6 +2811,7 @@ export default function App() {
                                       newSub,
                                       ...prev.filter(s => s.id !== newSub.id)
                                     ]);
+                                    saveSubmissionToDb(newSub);
                                     setActiveAssignmentFormId(null);
                                     setActiveMcqAnswers({});
                                     
@@ -3494,7 +3008,7 @@ export default function App() {
                       name: 'Compound Architect (GNN)', 
                       cat: 'chemistry', 
                       typeLabel: 'GNN MOLECULES', 
-                      location: '🧪 Dept. of Pharmaceutical Chemistry', 
+                      location: 'Dept. of Pharmaceutical Chemistry', 
                       num: 1, 
                       icon: Atom, 
                       bgGradient: 'from-blue-600 via-indigo-600 to-purple-800', 
@@ -3526,7 +3040,7 @@ export default function App() {
                       name: 'Logic Gate Matching (Biocircuits)', 
                       cat: 'circuits', 
                       typeLabel: 'BIOCIRCUITS', 
-                      location: '🧬 Molecular Biology & Biocircuits', 
+                      location: 'Molecular Biology & Biocircuits', 
                       num: 3, 
                       icon: Network, 
                       bgGradient: 'from-indigo-700 via-purple-700 to-pink-800', 
@@ -3542,7 +3056,7 @@ export default function App() {
                       name: 'Apothecary AI Core Quiz', 
                       cat: 'quiz', 
                       typeLabel: 'AI ACADEMY', 
-                      location: '🎓 AI & Virtual Screening Academy', 
+                      location: 'AI & Virtual Screening Academy', 
                       num: 4, 
                       icon: BookOpen, 
                       bgGradient: 'from-blue-700 via-sky-600 to-indigo-900', 
@@ -4279,7 +3793,7 @@ export default function App() {
                             isDark ? 'bg-slate-950/80 border-slate-850' : 'bg-slate-50 border-slate-150'
                           }`}>
                             <span className="h-6 w-6 rounded bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-xs">
-                              🔬
+                              Lab
                             </span>
                             <div>
                               <span className={`text-xs font-bold block ${isDark ? 'text-white' : 'text-slate-800'}`}>{badge}</span>
@@ -4629,7 +4143,7 @@ export default function App() {
                       </span>
                       <h3 className="text-base font-black text-white">Interactive Certificate of Achievement</h3>
                       <p className="text-xs text-slate-300 max-w-lg leading-relaxed">
-                        Once you complete chemical modules, you can generate a personalized academic diploma validating your Computational Pharmacy competencies, signed by the Google Antigravity Lab Faculty.
+                        Once you complete chemical modules, you can generate a personalized academic diploma validating your Computational Pharmacy competencies, signed by the MRIPS CODEX Faculty.
                       </p>
                     </div>
                     <button
@@ -4837,6 +4351,38 @@ export default function App() {
                   </div>
                 </div>
               )}
+
+                  {/* Security: Update Password */}
+                  <div className={`p-5 border rounded-2xl flex flex-col gap-4 text-xs ${
+                    isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200'
+                  }`}>
+                    <div className="flex items-center gap-2 text-slate-400 mb-2">
+                      <Lock className="h-4 w-4 text-amber-500 shrink-0" />
+                      <span className="font-bold uppercase tracking-wider text-slate-300">Update Account Password</span>
+                    </div>
+                    <form onSubmit={handleUpdatePassword} className="flex flex-col sm:flex-row gap-3">
+                      <input 
+                        type="password" 
+                        placeholder="Enter new password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        className={`flex-grow rounded-lg px-3 py-2 text-xs focus:border-amber-500 focus:outline-none transition border ${
+                          isDark ? 'bg-slate-950 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                        }`}
+                      />
+                      <button 
+                        type="submit" 
+                        className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg transition-colors"
+                      >
+                        Update Password
+                      </button>
+                    </form>
+                    {passwordUpdateMsg && (
+                      <p className={`text-xs font-semibold ${passwordUpdateMsg.includes('success') ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {passwordUpdateMsg}
+                      </p>
+                    )}
+                  </div>
 
                   {/* Safety declaration panel */}
                   <div className={`p-4 border rounded-2xl flex items-center justify-between text-xs ${
@@ -5109,7 +4655,7 @@ export default function App() {
                                     ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' 
                                     : 'text-slate-400'
                                 }`}>
-                                  {valA} {valA > valB && '🏆'}
+                                  {valA} {valA > valB && '(Highest)'}
                                 </span>
                                 <span className="text-slate-600">vs</span>
                                 <span className={`px-2.5 py-0.5 rounded-md ${
@@ -5117,7 +4663,7 @@ export default function App() {
                                     ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' 
                                     : 'text-slate-400'
                                 }`}>
-                                  {valB} {valB > valA && '🏆'}
+                                  {valB} {valB > valA && '(Highest)'}
                                 </span>
                               </div>
                             </div>
@@ -5196,7 +4742,7 @@ export default function App() {
                   LICENSE KEY: ACTIVE-ACADEMIC-003
                 </span>
                 <p className="text-sm text-slate-400 leading-relaxed">
-                  In collaboration with **Google Antigravity Research** and the **National Institute of Pharmaceutical Education and Research (NIPER)**, we are proud to provide this platform fully sponsored at **$0.00** for student research.
+                  In collaboration with **MRIPS CODEX Research** and the **National Institute of Pharmaceutical Education and Research (NIPER)**, we are proud to provide this platform fully sponsored at **$0.00** for student research.
                 </p>
                 <div className="border border-slate-800/40 p-4 rounded-2xl bg-slate-950/40 text-left space-y-2 text-xs">
                   <div className="flex justify-between">
@@ -5460,11 +5006,11 @@ print(f"Molecular Wt: {mw:.2f}, LogP: {logp:.2f}")`}
                 <div className="space-y-1">
                   <div className="flex justify-center items-center gap-2 mb-2">
                     <div className="w-8 h-8 rounded-full bg-slate-900 flex items-center justify-center text-amber-400 font-bold border border-amber-500/50">
-                      🔬
+                      Lab
                     </div>
                   </div>
                   <h4 className="text-[10px] md:text-xs font-mono font-black text-slate-500 tracking-[0.25em] uppercase">
-                    Google Antigravity Computational Sciences Faculty
+                    MRIPS CODEX Computational Sciences Faculty
                   </h4>
                   <p className="text-[9px] font-mono text-slate-400">
                     IN PARTNERSHIP WITH THE NATIONAL INSTITUTE OF PHARMACEUTICAL EDUCATION & RESEARCH
@@ -5529,7 +5075,7 @@ print(f"Molecular Wt: {mw:.2f}, LogP: {logp:.2f}")`}
                     <span className="text-[8px] md:text-[9px] font-bold text-slate-500 uppercase tracking-wider block">
                       Dean of Computational Science & Pharmacy
                     </span>
-                    <span className="text-[7px] font-mono text-slate-400 block leading-none">GOOGLE ANTIGRAVITY SCHOOL</span>
+                    <span className="text-[7px] font-mono text-slate-400 block leading-none">MRIPS CODEX SCHOOL</span>
                   </div>
                 </div>
 
@@ -5568,7 +5114,7 @@ print(f"Molecular Wt: {mw:.2f}, LogP: {logp:.2f}")`}
                 <div className="p-4 bg-blue-500 text-slate-950 flex justify-between items-center shrink-0">
                   <div className="flex items-center gap-2">
                     <div className="h-8 h-8 rounded-lg bg-slate-950 text-blue-400 flex items-center justify-center font-bold">
-                      👩‍🔬
+                      Researcher
                     </div>
                     <div>
                       <h4 className="text-xs font-black">Dr. Ava, AI Co-Pilot</h4>
@@ -5697,10 +5243,19 @@ print(f"Molecular Wt: {mw:.2f}, LogP: {logp:.2f}")`}
       <footer className="border-t border-slate-900 py-6 text-center text-xs text-slate-500 z-10 bg-slate-950/60 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <span>Designed for Advanced Computational Classrooms & MRIPS CODEX AI-ML labs.</span>
-          <span className="font-mono text-[10px] text-slate-600">Local DB Status: Synced Successfully</span>
+          <span className="font-mono text-[10px] text-slate-600">Firebase DB Status: Connected & Synced</span>
         </div>
       </footer>
 
+      {/* Firebase Authentication Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        onAuthSuccess={handleAuthSuccess}
+        initialMode={authModalMode}
+      />
+
     </div>
   );
+  return dashboardUI;
 }

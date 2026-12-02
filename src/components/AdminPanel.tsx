@@ -1,3 +1,4 @@
+"use client";
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -10,6 +11,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer 
 } from 'recharts';
 import { StudentProfile, DailyMission, Assignment, AssignmentSubmission, MCQQuestion } from '../types';
+import { saveAssignmentToDb, deleteAssignmentFromDb, saveSubmissionToDb } from '../lib/firestoreSync';
 
 interface AdminPanelProps {
   student: StudentProfile;
@@ -92,6 +94,7 @@ export default function AdminPanel({
   const isOwner = role === 'owner';
   const isAdmin = role === 'admin';
   const isMod = role === 'moderator';
+  const isLecturer = role === 'lecturer';
 
   // State
   const [activeAdminTab, setActiveAdminTab] = useState<'overview' | 'settings' | 'classmates' | 'assignments' | 'missions' | 'logs' | 'recovery' | 'owner-logins'>('overview');
@@ -145,10 +148,15 @@ export default function AdminPanel({
   const [newAssignmentTitle, setNewAssignmentTitle] = useState('');
   const [newAssignmentDescription, setNewAssignmentDescription] = useState('');
   const [newAssignmentType, setNewAssignmentType] = useState<'compound' | 'syntax' | 'logic' | 'quiz' | 'dnn' | 'pkSim' | 'general'>('general');
+  const [newAssignmentTaskCategory, setNewAssignmentTaskCategory] = useState<'coding' | 'essay' | 'mcq' | 'simulation'>('coding');
+  const [newAssignmentCodeTemplate, setNewAssignmentCodeTemplate] = useState('def solve_pharmacy_problem(smiles_code):\n    # Write your Python algorithm here\n    # e.g., Return binding affinity score or molecular property\n    return 8.5');
+  const [newAssignmentProgrammingLanguage, setNewAssignmentProgrammingLanguage] = useState('python');
+  const [newAssignmentExpectedOutput, setNewAssignmentExpectedOutput] = useState('Affinity >= 8.0');
   const [newAssignmentReward, setNewAssignmentReward] = useState('250');
   const [newAssignmentDueDate, setNewAssignmentDueDate] = useState('');
   const [newAssignmentQuestions, setNewAssignmentQuestions] = useState<string[]>(['']);
   const [newAssignmentMcqs, setNewAssignmentMcqs] = useState<MCQQuestion[]>([]);
+
 
   // Grading states
   const [gradingSubmissionId, setGradingSubmissionId] = useState<string | null>(null);
@@ -169,7 +177,7 @@ export default function AdminPanel({
   const [newLoginEmail, setNewLoginEmail] = useState('');
   const [newLoginStudentId, setNewLoginStudentId] = useState('');
   const [newLoginPassword, setNewLoginPassword] = useState('');
-  const [newLoginRole, setNewLoginRole] = useState<'student' | 'moderator' | 'admin' | 'owner'>('student');
+  const [newLoginRole, setNewLoginRole] = useState<'student' | 'moderator' | 'admin' | 'owner' | 'lecturer'>('student');
   const [loginSearchQuery, setLoginSearchQuery] = useState('');
   const [loginStatusFilter, setLoginStatusFilter] = useState<'ALL' | 'SUCCESS' | 'FAILED'>('ALL');
   const [newClassmateCollege, setNewClassmateCollege] = useState(student.college.collegeName || 'NIPER Hyderabad');
@@ -183,7 +191,7 @@ export default function AdminPanel({
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editXp, setEditXp] = useState(0);
-  const [editRole, setEditRole] = useState<'student' | 'moderator' | 'admin' | 'owner'>('student');
+  const [editRole, setEditRole] = useState<'student' | 'moderator' | 'admin' | 'owner' | 'lecturer'>('student');
 
   // Announcement broad cast state
   const [announcementText, setAnnouncementText] = useState(systemSettings.announcementMessage);
@@ -593,6 +601,10 @@ export default function AdminPanel({
       description: newAssignmentDescription.trim(),
       assignedTo: 'all',
       labActivityType: newAssignmentType,
+      taskCategory: newAssignmentTaskCategory,
+      codeTemplate: newAssignmentTaskCategory === 'coding' ? newAssignmentCodeTemplate.trim() : undefined,
+      programmingLanguage: newAssignmentTaskCategory === 'coding' ? newAssignmentProgrammingLanguage : undefined,
+      expectedOutput: newAssignmentTaskCategory === 'coding' ? newAssignmentExpectedOutput.trim() : undefined,
       xpReward: Math.max(0, parseInt(newAssignmentReward) || 200),
       dueDate: newAssignmentDueDate || new Date(Date.now() + 86400000 * 3).toISOString().split('T')[0],
       status: 'active',
@@ -602,12 +614,14 @@ export default function AdminPanel({
     };
 
     setAssignments(prev => [...prev, newAssignment]);
-    addAuditLog(`Issued a new classroom assignment: "${newAssignment.title}" with standard reward of ${newAssignment.xpReward} XP.`, "Assignments");
+    saveAssignmentToDb(newAssignment);
+    addAuditLog(`Issued a new classroom assignment: "${newAssignment.title}" [Category: ${newAssignmentTaskCategory.toUpperCase()}] with reward of ${newAssignment.xpReward} XP.`, "Assignments");
     
     // Reset Form
     setNewAssignmentTitle('');
     setNewAssignmentDescription('');
     setNewAssignmentType('general');
+    setNewAssignmentTaskCategory('coding');
     setNewAssignmentReward('250');
     setNewAssignmentDueDate('');
     setNewAssignmentQuestions(['']);
@@ -624,6 +638,7 @@ export default function AdminPanel({
     if (confirm(`Are you sure you want to permanently delete assignment: "${title}"? This will also remove student responses for this task.`)) {
       setAssignments(prev => prev.filter(a => a.id !== assignId));
       setAssignmentSubmissions(prev => prev.filter(s => s.assignmentId !== assignId));
+      deleteAssignmentFromDb(assignId);
       addAuditLog(`Permanently deleted assignment: "${title}".`, "Assignments");
       showNotice(`Deleted: ${title}`);
     }
@@ -639,18 +654,16 @@ export default function AdminPanel({
     const assignment = assignments.find(a => a.id === sub.assignmentId);
     const xpReward = assignment ? assignment.xpReward : 200;
 
-    setAssignmentSubmissions(prev => prev.map(s => {
-      if (s.id === gradingSubmissionId) {
-        return {
-          ...s,
-          status: 'approved',
-          grade: gradeValue,
-          feedback: feedbackValue.trim(),
-          awardedXp: xpReward
-        };
-      }
-      return s;
-    }));
+    const updatedSub: AssignmentSubmission = {
+      ...sub,
+      status: 'approved',
+      grade: gradeValue,
+      feedback: feedbackValue.trim(),
+      awardedXp: xpReward
+    };
+
+    setAssignmentSubmissions(prev => prev.map(s => s.id === gradingSubmissionId ? updatedSub : s));
+    saveSubmissionToDb(updatedSub);
 
     // Reward XP to the classmate
     // If it's current user:
@@ -689,16 +702,16 @@ export default function AdminPanel({
     const feedback = prompt("Please provide feedback/instructions for student revision:");
     if (feedback === null) return; // user cancelled
 
-    setAssignmentSubmissions(prev => prev.map(s => {
-      if (s.id === subId) {
-        return {
-          ...s,
-          status: 'returned',
-          feedback: feedback.trim() || 'Please revise your response based on standard chemical logic.'
-        };
-      }
-      return s;
-    }));
+    const subToUpdate = assignmentSubmissions.find(s => s.id === subId);
+    if (subToUpdate) {
+      const updatedSub: AssignmentSubmission = {
+        ...subToUpdate,
+        status: 'returned',
+        feedback: feedback.trim() || 'Please revise your response based on standard chemical logic.'
+      };
+      setAssignmentSubmissions(prev => prev.map(s => s.id === subId ? updatedSub : s));
+      saveSubmissionToDb(updatedSub);
+    }
 
     addAuditLog(`Returned submission from ${studentName} for revision.`, "Assignments");
     showNotice(`Returned submission for ${studentName}`);
@@ -986,17 +999,19 @@ export default function AdminPanel({
             Owner: Saved Credentials & Logins
           </button>
         )}
-        <button
-          onClick={() => setActiveAdminTab('recovery')}
-          className={`px-4 py-3.5 text-xs font-bold transition flex items-center gap-2 shrink-0 border-b-2 cursor-pointer ${
-            activeAdminTab === 'recovery'
-              ? 'border-blue-500 text-blue-400'
-              : 'border-transparent text-slate-400 hover:text-white'
-          }`}
-        >
-          <AlertTriangle className="h-4 w-4" />
-          Disaster Recovery
-        </button>
+        {!isLecturer && (
+          <button
+            onClick={() => setActiveAdminTab('recovery')}
+            className={`px-4 py-3.5 text-xs font-bold transition flex items-center gap-2 shrink-0 border-b-2 cursor-pointer ${
+              activeAdminTab === 'recovery'
+                ? 'border-blue-500 text-blue-400'
+                : 'border-transparent text-slate-400 hover:text-white'
+            }`}
+          >
+            <AlertTriangle className="h-4 w-4" />
+            Disaster Recovery
+          </button>
+        )}
       </div>
 
       {/* TAB CONTENT PANELS */}
@@ -1328,7 +1343,7 @@ export default function AdminPanel({
                         </div>
                         <button
                           onClick={handleToggleMaintenance}
-                          className={`w-12 h-6 rounded-full p-1 transition-colors duration-200 focus:outline-none shrink-0 cursor-pointer ${
+                          className={`w-12 h-6 rounded-full p-1 transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 shrink-0 cursor-pointer ${
                             systemSettings.maintenanceMode ? 'bg-red-500' : 'bg-slate-800'
                           }`}
                         >
@@ -1461,7 +1476,7 @@ export default function AdminPanel({
                       onChange={(e) => setAnnouncementText(e.target.value)}
                       disabled={isMod}
                       placeholder="Type network notification banner here..."
-                      className={`w-full h-20 text-xs px-3 py-2 rounded-xl focus:border-blue-500 focus:outline-none border ${
+                      className={`w-full h-20 text-xs px-3 py-2 rounded-xl focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 border ${
                         isDark ? 'bg-slate-950 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
                       } ${isMod ? 'cursor-not-allowed opacity-60' : ''}`}
                     />
@@ -1502,7 +1517,7 @@ export default function AdminPanel({
                     </div>
                     <button
                       onClick={handleToggleMaintenance}
-                      className={`w-12 h-6 rounded-full p-1 transition-colors duration-200 focus:outline-none shrink-0 cursor-pointer ${
+                      className={`w-12 h-6 rounded-full p-1 transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 shrink-0 cursor-pointer ${
                         systemSettings.maintenanceMode ? 'bg-red-500' : 'bg-slate-800'
                       }`}
                     >
@@ -1522,7 +1537,7 @@ export default function AdminPanel({
                     </div>
                     <button
                       onClick={handleToggleFreeze}
-                      className={`w-12 h-6 rounded-full p-1 transition-colors duration-200 focus:outline-none shrink-0 cursor-pointer ${
+                      className={`w-12 h-6 rounded-full p-1 transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 shrink-0 cursor-pointer ${
                         systemSettings.leaderboardFrozen ? 'bg-amber-500' : 'bg-slate-800'
                       }`}
                     >
@@ -1566,13 +1581,13 @@ export default function AdminPanel({
                       placeholder="Search name, ID, or email..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 text-xs rounded-lg focus:outline-none focus:border-blue-500 bg-slate-950 border border-slate-850 text-white"
+                      className="w-full pl-9 pr-3 py-2 text-xs rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 bg-slate-950 border border-slate-850 text-white"
                     />
                   </div>
                   <select
                     value={courseFilter}
                     onChange={(e) => setCourseFilter(e.target.value)}
-                    className="px-2.5 py-2 text-xs rounded-lg bg-slate-950 border border-slate-850 text-white font-semibold focus:outline-none"
+                    className="px-2.5 py-2 text-xs rounded-lg bg-slate-950 border border-slate-850 text-white font-semibold focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2"
                   >
                     <option value="all">All Courses</option>
                     <option value="B.Pharm">B.Pharm</option>
@@ -1584,14 +1599,14 @@ export default function AdminPanel({
 
                 <button
                   onClick={() => {
-                    if (!isOwner) {
+                    if (!isOwner && !isLecturer) {
                       showNotice("Access Denied: Level 4 Owner Clearance is required to register student profiles.");
                       return;
                     }
                     setShowAddModal(true);
                   }}
                   className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
-                    isOwner 
+                    (isOwner || isLecturer) 
                       ? 'bg-blue-500 hover:bg-blue-400 text-slate-950 cursor-pointer shadow-lg shadow-blue-500/10' 
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed opacity-50'
                   }`}
@@ -1805,6 +1820,7 @@ export default function AdminPanel({
                               >
                                 <option value="student">Student</option>
                                 <option value="moderator">Moderator</option>
+                                <option value="lecturer">Lecturer</option>
                                 <option value="admin">Admin</option>
                                 <option value="owner">Owner</option>
                               </select>
@@ -1816,7 +1832,9 @@ export default function AdminPanel({
                                     ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' 
                                     : cm.role === 'moderator'
                                       ? 'bg-sky-500/10 text-sky-400 border-sky-500/20'
-                                      : 'bg-slate-900 text-slate-500 border-slate-850'
+                                      : cm.role === 'lecturer'
+                                        ? 'bg-teal-500/10 text-teal-400 border-teal-500/20'
+                                        : 'bg-slate-900 text-slate-500 border-slate-850'
                               }`}>
                                 {cm.role || 'student'}
                               </span>
@@ -1987,19 +2005,33 @@ export default function AdminPanel({
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {assignments.map(assign => (
-                      <div key={assign.id} className="p-5 rounded-2xl border border-slate-850 bg-slate-900/40 relative overflow-hidden flex flex-col justify-between">
-                        {/* Type Tag */}
-                        <div className="absolute right-4 top-4">
-                          <span className="px-2 py-0.5 text-[9px] font-mono rounded-full bg-slate-950 text-slate-400 border border-slate-850">
+                      <div key={assign.id} className={`p-5 rounded-2xl border ${isDark ? 'border-slate-850 bg-slate-900/40' : 'border-slate-300 bg-white'} relative overflow-hidden flex flex-col justify-between shadow-sm`}>
+                        {/* Type & Category Tags */}
+                        <div className="absolute right-4 top-4 flex items-center gap-1.5">
+                          {assign.taskCategory && (
+                            <span className="px-2 py-0.5 text-[9px] font-mono font-bold rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 uppercase">
+                              {assign.taskCategory === 'coding' ? '💻 CODE' : assign.taskCategory === 'essay' ? '📝 ESSAY' : assign.taskCategory === 'mcq' ? '❓ MCQ' : '🧪 SIM'}
+                            </span>
+                          )}
+                          <span className={`px-2 py-0.5 text-[9px] font-mono rounded-full border ${isDark ? 'bg-slate-950 text-slate-400 border-slate-850' : 'bg-slate-100 text-slate-700 border-slate-300'}`}>
                             {assign.labActivityType.toUpperCase()}
                           </span>
                         </div>
 
                         <div className="space-y-3">
-                          <h4 className="text-sm font-bold text-white pr-16">{assign.title}</h4>
-                          <p className="text-[11px] text-slate-400 line-clamp-3 leading-relaxed">{assign.description}</p>
+                          <h4 className={`text-sm font-bold pr-28 ${isDark ? 'text-white' : 'text-slate-900'}`}>{assign.title}</h4>
+                          <p className={`text-[11px] line-clamp-3 leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-700'}`}>{assign.description}</p>
+
+                          {assign.taskCategory === 'coding' && assign.codeTemplate && (
+                            <div className={`p-2.5 rounded-lg border font-mono text-[10px] space-y-1 ${isDark ? 'bg-slate-950 border-slate-850 text-blue-300' : 'bg-slate-50 border-slate-300 text-slate-900'}`}>
+                              <div className="flex items-center justify-between text-[9px] text-slate-500 border-b pb-1 border-slate-800/20">
+                                <span>Starter Template ({assign.programmingLanguage || 'python'})</span>
+                              </div>
+                              <pre className="line-clamp-3 whitespace-pre-wrap">{assign.codeTemplate}</pre>
+                            </div>
+                          )}
                           
-                          <div className="grid grid-cols-2 gap-3 text-[11px] font-mono text-slate-500 pt-1">
+                          <div className={`grid grid-cols-2 gap-3 text-[11px] font-mono pt-1 ${isDark ? 'text-slate-500' : 'text-slate-600'}`}>
                             <div>
                               <span>XP REWARD: </span>
                               <span className="text-amber-400 font-bold">+{assign.xpReward} XP</span>
@@ -2012,8 +2044,8 @@ export default function AdminPanel({
 
                           {assign.questions && assign.questions.length > 0 && (
                             <div className="space-y-1 pt-2 border-t border-slate-850">
-                              <span className="text-[10px] font-mono text-slate-500 block uppercase">Submission Prompt Questions:</span>
-                              <ol className="list-decimal list-inside text-[11px] text-slate-400 space-y-0.5">
+                              <span className={`text-[10px] font-mono block uppercase ${isDark ? 'text-slate-500' : 'text-slate-600'}`}>Submission Prompt Questions:</span>
+                              <ol className={`list-decimal list-inside text-[11px] space-y-0.5 ${isDark ? 'text-slate-400' : 'text-slate-800'}`}>
                                 {assign.questions.map((q, idx) => (
                                   <li key={idx} className="truncate">{q}</li>
                                 ))}
@@ -2083,10 +2115,26 @@ export default function AdminPanel({
                               <p>
                                 <strong className="text-slate-400">Assignment:</strong> {assignment?.title || 'Unknown Activity'}
                               </p>
-                              <div className="p-3 bg-slate-900 rounded-xl border border-slate-850">
-                                <p className="font-mono text-slate-400 text-[10px] uppercase block mb-1">Response Description:</p>
+                              <div className="p-3 bg-slate-900 rounded-xl border border-slate-850 space-y-2">
+                                <p className="font-mono text-slate-400 text-[10px] uppercase block">Response Description:</p>
                                 <p className="text-white whitespace-pre-wrap">{sub.responseText}</p>
                               </div>
+                              {sub.submittedCode && (
+                                <div className="p-3.5 bg-slate-950 rounded-xl border border-blue-900/30 font-mono space-y-1.5 text-left">
+                                  <div className="flex items-center justify-between text-[10px] text-blue-400 font-bold border-b border-slate-800 pb-1">
+                                    <span>💻 Student Code Submission ({assignment?.programmingLanguage || 'python'}):</span>
+                                  </div>
+                                  <pre className="text-xs text-blue-300 whitespace-pre-wrap overflow-x-auto p-2 bg-slate-900/80 rounded border border-slate-800">
+                                    {sub.submittedCode}
+                                  </pre>
+                                  {sub.executionOutput && (
+                                    <div className="pt-1 text-[10px] text-slate-400">
+                                      <span className="font-bold text-slate-300">Simulated Console Output: </span>
+                                      <span className="text-blue-400 font-mono">{sub.executionOutput}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                               {sub.labResultMetric && (
                                 <p>
                                   <strong className="text-slate-400">Simulated Lab Results:</strong>{' '}
@@ -2292,52 +2340,141 @@ export default function AdminPanel({
                       initial={{ scale: 0.95, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
                       exit={{ scale: 0.95, opacity: 0 }}
-                      className="bg-slate-900 border border-slate-800 p-6 rounded-2xl w-full max-w-lg space-y-4 overflow-y-auto max-h-[90vh]"
+                      className={`${isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-300 text-slate-900'} border p-6 rounded-2xl w-full max-w-xl space-y-4 overflow-y-auto max-h-[90vh] shadow-2xl`}
                     >
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-base font-extrabold text-white flex items-center gap-1.5">
-                          <BookOpen className="h-4 w-4 text-blue-400" />
-                          Publish Classroom Academic Activity
+                      <div className="flex items-center justify-between border-b pb-3 border-slate-800/30">
+                        <h3 className={`text-base font-black flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                          <BookOpen className="h-5 w-5 text-blue-500" />
+                          Publish Classroom Activity / Task
                         </h3>
-                        <button type="button" onClick={() => setShowAddAssignmentModal(false)} className="text-slate-400 hover:text-white">
+                        <button type="button" onClick={() => setShowAddAssignmentModal(false)} className={`${isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}>
                           <X className="h-5 w-5" />
                         </button>
                       </div>
 
                       <form onSubmit={handleAddAssignment} className="space-y-4 text-left">
+                        {/* Task Format Selector */}
+                        <div className="space-y-1.5 text-left">
+                          <label className={`text-xs font-bold block ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>Select Task Format *</label>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {[
+                              { id: 'coding', label: '💻 Code Task', desc: 'Write Code' },
+                              { id: 'essay', label: '📝 Essay/Theory', desc: 'Written Response' },
+                              { id: 'mcq', label: '❓ Quiz/MCQ', desc: 'Auto-Graded' },
+                              { id: 'simulation', label: '🧪 Lab Sim', desc: 'Simulator Metric' }
+                            ].map((cat) => (
+                              <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => setNewAssignmentTaskCategory(cat.id as any)}
+                                className={`p-2.5 rounded-xl border text-left flex flex-col justify-between transition cursor-pointer ${
+                                  newAssignmentTaskCategory === cat.id
+                                    ? 'bg-blue-500/10 border-blue-500 text-blue-400 font-extrabold ring-1 ring-blue-500'
+                                    : isDark
+                                      ? 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                                      : 'bg-slate-50 border-slate-200 text-slate-800 hover:border-slate-400'
+                                }`}
+                              >
+                                <span className="text-xs font-bold">{cat.label}</span>
+                                <span className="text-[9px] opacity-75 font-mono mt-0.5">{cat.desc}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Title */}
                         <div className="space-y-1 text-left">
-                          <label className="text-xs font-semibold block text-slate-300">Assignment Title *</label>
+                          <label className={`text-xs font-semibold block ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Assignment Title *</label>
                           <input
                             type="text"
                             required
-                            placeholder="e.g. Molecular Design of Metformin"
+                            placeholder="e.g. Write Python Script for Kinase Inhibition Analysis"
                             value={newAssignmentTitle}
                             onChange={(e) => setNewAssignmentTitle(e.target.value)}
-                            className="w-full bg-slate-950 border border-slate-850 px-3 py-2 text-xs rounded-lg text-white"
+                            className={`w-full px-3 py-2 text-xs rounded-lg border ${
+                              isDark ? 'bg-slate-950 border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'
+                            }`}
                           />
                         </div>
 
+                        {/* Description */}
                         <div className="space-y-1 text-left">
-                          <label className="text-xs font-semibold block text-slate-300">Activity & Sandbox Instructions *</label>
+                          <label className={`text-xs font-semibold block ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Task Instructions & Problem Statement *</label>
                           <textarea
                             required
                             rows={3}
-                            placeholder="Provide step-by-step instructions on what simulator/module to run and what parameters to report."
+                            placeholder="Provide problem requirements, expected outputs, or step-by-step instructions for students."
                             value={newAssignmentDescription}
                             onChange={(e) => setNewAssignmentDescription(e.target.value)}
-                            className="w-full bg-slate-950 border border-slate-850 px-3 py-2 text-xs rounded-lg text-white resize-none"
+                            className={`w-full px-3 py-2 text-xs rounded-lg border resize-none ${
+                              isDark ? 'bg-slate-950 border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'
+                            }`}
                           />
                         </div>
 
+                        {/* CODING TASK SPECIFIC FIELDS */}
+                        {newAssignmentTaskCategory === 'coding' && (
+                          <div className={`p-3.5 rounded-xl border space-y-3 ${isDark ? 'bg-slate-950/80 border-slate-800' : 'bg-slate-50 border-slate-300'}`}>
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-bold text-blue-400 flex items-center gap-1.5">
+                                <Code className="h-4 w-4" /> Coding Challenge Configuration
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <label className={`text-[10px] font-mono ${isDark ? 'text-slate-400' : 'text-slate-700'}`}>Language:</label>
+                                <select
+                                  value={newAssignmentProgrammingLanguage}
+                                  onChange={(e) => setNewAssignmentProgrammingLanguage(e.target.value)}
+                                  className={`px-2 py-1 text-xs rounded border font-mono ${
+                                    isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                  }`}
+                                >
+                                  <option value="python">Python</option>
+                                  <option value="javascript">JavaScript</option>
+                                  <option value="rdkit">Python (RDKit)</option>
+                                  <option value="cpp">C++</option>
+                                </select>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className={`text-[11px] font-semibold block ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Starter Code Template for Students</label>
+                              <textarea
+                                rows={4}
+                                placeholder="def solve_task(data):&#10;    # Write solution code&#10;    return result"
+                                value={newAssignmentCodeTemplate}
+                                onChange={(e) => setNewAssignmentCodeTemplate(e.target.value)}
+                                className={`w-full px-3 py-2 text-xs font-mono rounded-lg border leading-relaxed ${
+                                  isDark ? 'bg-slate-900 border-slate-800 text-blue-300' : 'bg-white border-slate-300 text-slate-900'
+                                }`}
+                              />
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className={`text-[11px] font-semibold block ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Expected Output / Test Criteria</label>
+                              <input
+                                type="text"
+                                placeholder="e.g. Expected Output: Binding affinity score >= 8.5"
+                                value={newAssignmentExpectedOutput}
+                                onChange={(e) => setNewAssignmentExpectedOutput(e.target.value)}
+                                className={`w-full px-3 py-1.5 text-xs font-mono rounded-lg border ${
+                                  isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-300 text-slate-900'
+                                }`}
+                              />
+                            </div>
+                          </div>
+                        )}
+
                         <div className="grid grid-cols-3 gap-3 text-left">
                           <div className="col-span-2 text-left">
-                            <label className="text-xs font-semibold block mb-1 text-slate-300">Target Lab Module</label>
+                            <label className={`text-xs font-semibold block mb-1 ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Associated Module</label>
                             <select
                               value={newAssignmentType}
                               onChange={(e: any) => setNewAssignmentType(e.target.value)}
-                              className="w-full bg-slate-950 border border-slate-850 px-3 py-2 text-xs rounded-lg text-white"
+                              className={`w-full px-3 py-2 text-xs rounded-lg border ${
+                                isDark ? 'bg-slate-950 border-slate-850 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                              }`}
                             >
-                              <option value="general">General / Theory Review</option>
+                              <option value="general">General / Custom Task</option>
                               <option value="compound">Compound Architect (GNN)</option>
                               <option value="syntax">Syntax Sprint (ML)</option>
                               <option value="logic">Circuit Logic matching (Gates)</option>
@@ -2347,59 +2484,66 @@ export default function AdminPanel({
                             </select>
                           </div>
                           <div className="text-left">
-                            <label className="text-xs font-semibold block mb-1 text-slate-300">XP Reward</label>
+                            <label className={`text-xs font-semibold block mb-1 ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>XP Reward</label>
                             <input
                               type="number"
                               required
                               value={newAssignmentReward}
                               onChange={(e) => setNewAssignmentReward(e.target.value)}
-                              className="w-full bg-slate-950 border border-slate-850 px-3 py-2 text-xs rounded-lg text-white"
+                              className={`w-full px-3 py-2 text-xs rounded-lg border ${
+                                isDark ? 'bg-slate-950 border-slate-850 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                              }`}
                             />
                           </div>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
                           <div className="text-left">
-                            <label className="text-xs font-semibold block mb-1 text-slate-300 font-sans">Due Date</label>
+                            <label className={`text-xs font-semibold block mb-1 ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Due Date</label>
                             <input
                               type="date"
                               value={newAssignmentDueDate}
                               onChange={(e) => setNewAssignmentDueDate(e.target.value)}
-                              className="w-full bg-slate-950 border border-slate-850 px-3 py-2 text-xs rounded-lg text-white font-mono"
+                              className={`w-full px-3 py-2 text-xs rounded-lg border font-mono ${
+                                isDark ? 'bg-slate-950 border-slate-850 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                              }`}
                             />
                           </div>
                           <div className="text-left">
-                            <label className="text-xs font-semibold block mb-1 text-slate-300">Assigned To</label>
-                            <select className="w-full bg-slate-950 border border-slate-850 px-3 py-2 text-xs rounded-lg text-slate-400" disabled>
+                            <label className={`text-xs font-semibold block mb-1 ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Assigned To</label>
+                            <select className={`w-full px-3 py-2 text-xs rounded-lg border ${isDark ? 'bg-slate-950 border-slate-850 text-slate-400' : 'bg-slate-50 border-slate-300 text-slate-600'}`} disabled>
                               <option value="all">All Registered Students</option>
                             </select>
                           </div>
                         </div>
 
+                        {/* Written Questions */}
                         <div className="space-y-2 text-left">
                           <div className="flex items-center justify-between text-left">
-                            <label className="text-xs font-semibold block text-slate-300">Class Response Questions</label>
+                            <label className={`text-xs font-semibold block ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Written Response Prompts</label>
                             <button
                               type="button"
                               onClick={() => setNewAssignmentQuestions([...newAssignmentQuestions, ''])}
-                              className="text-[10px] text-blue-400 hover:underline cursor-pointer"
+                              className="text-[10px] text-blue-500 hover:underline cursor-pointer font-bold"
                             >
-                              + Add Question
+                              + Add Question Prompt
                             </button>
                           </div>
                           {newAssignmentQuestions.map((q, idx) => (
                             <div key={idx} className="flex items-center gap-2">
-                              <span className="text-[10px] text-slate-500 font-mono">Q{idx+1}</span>
+                              <span className="text-[10px] font-mono text-slate-500">Q{idx+1}</span>
                               <input
                                 type="text"
-                                placeholder="e.g. State the final affinity score."
+                                placeholder="e.g. Describe the SMILES representation and binding interactions."
                                 value={q}
                                 onChange={(e) => {
                                   const updated = [...newAssignmentQuestions];
                                   updated[idx] = e.target.value;
                                   setNewAssignmentQuestions(updated);
                                 }}
-                                className="flex-grow bg-slate-950 border border-slate-850 px-2 py-1.5 text-[11px] rounded-lg text-white"
+                                className={`flex-grow px-2 py-1.5 text-[11px] rounded-lg border ${
+                                  isDark ? 'bg-slate-950 border-slate-850 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                                }`}
                               />
                               {newAssignmentQuestions.length > 1 && (
                                 <button
@@ -2418,7 +2562,7 @@ export default function AdminPanel({
                         <div className="space-y-4 pt-3 border-t border-slate-800 text-left">
                           <div className="flex items-center justify-between text-left">
                             <div>
-                              <label className="text-xs font-semibold block text-slate-300">Class MCQ Questions</label>
+                              <label className={`text-xs font-semibold block ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Class MCQ Questions</label>
                               <span className="text-[10px] text-slate-500 block leading-none mt-0.5">Correct MCQs reward students with +10 XP per mark!</span>
                             </div>
                             <button
@@ -2430,18 +2574,18 @@ export default function AdminPanel({
                                 correctOptionIndex: 0,
                                 marks: 10
                               }])}
-                              className="text-[10px] text-blue-400 hover:underline cursor-pointer flex items-center gap-1 font-bold"
+                              className="text-[10px] text-blue-500 hover:underline cursor-pointer flex items-center gap-1 font-bold"
                             >
                               <Plus className="h-3 w-3 inline" /> + Add MCQ Question
                             </button>
                           </div>
 
                           {newAssignmentMcqs.length > 0 && (
-                            <div className="space-y-4 max-h-[220px] overflow-y-auto pr-1 border border-slate-800/40 p-2.5 rounded-xl bg-slate-950/20">
+                            <div className={`space-y-4 max-h-[220px] overflow-y-auto pr-1 border p-2.5 rounded-xl ${isDark ? 'border-slate-800 bg-slate-950/40' : 'border-slate-300 bg-slate-50'}`}>
                               {newAssignmentMcqs.map((mcq, mIdx) => (
-                                <div key={mcq.id} className="p-3 bg-slate-950/80 rounded-xl border border-slate-800/80 space-y-3 relative text-left">
+                                <div key={mcq.id} className={`p-3 rounded-xl border space-y-3 relative text-left ${isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-300'}`}>
                                   <div className="flex items-center justify-between">
-                                    <span className="text-[10px] font-mono text-blue-400 font-bold bg-blue-950/40 px-2 py-0.5 rounded border border-blue-900/30">MCQ #{mIdx + 1}</span>
+                                    <span className="text-[10px] font-mono text-blue-400 font-bold bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20">MCQ #{mIdx + 1}</span>
                                     <button
                                       type="button"
                                       onClick={() => setNewAssignmentMcqs(newAssignmentMcqs.filter(m => m.id !== mcq.id))}
@@ -2453,7 +2597,7 @@ export default function AdminPanel({
 
                                   {/* Question text */}
                                   <div className="space-y-1 text-left">
-                                    <label className="text-[10px] font-semibold text-slate-400 block">Question Text *</label>
+                                    <label className={`text-[10px] font-semibold block ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Question Text *</label>
                                     <input
                                       type="text"
                                       required
@@ -2464,7 +2608,9 @@ export default function AdminPanel({
                                         updated[mIdx].questionText = e.target.value;
                                         setNewAssignmentMcqs(updated);
                                       }}
-                                      className="w-full bg-slate-900 border border-slate-800 px-2 py-1.5 text-[11px] rounded text-white"
+                                      className={`w-full px-2 py-1.5 text-[11px] rounded border ${
+                                        isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                                      }`}
                                     />
                                   </div>
 
@@ -2483,7 +2629,9 @@ export default function AdminPanel({
                                             updated[mIdx].options[oIdx] = e.target.value;
                                             setNewAssignmentMcqs(updated);
                                           }}
-                                          className="w-full bg-slate-900 border border-slate-800 px-2 py-1 text-[11px] rounded text-white"
+                                          className={`w-full px-2 py-1 text-[11px] rounded border ${
+                                            isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                                          }`}
                                         />
                                       </div>
                                     ))}
@@ -2492,7 +2640,7 @@ export default function AdminPanel({
                                   {/* Correct answer and Marks */}
                                   <div className="grid grid-cols-2 gap-3 text-left">
                                     <div className="text-left">
-                                      <label className="text-[10px] font-semibold text-slate-400 block mb-0.5">Correct Option</label>
+                                      <label className={`text-[10px] font-semibold block mb-0.5 ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Correct Option</label>
                                       <select
                                         value={mcq.correctOptionIndex}
                                         onChange={(e) => {
@@ -2500,7 +2648,9 @@ export default function AdminPanel({
                                           updated[mIdx].correctOptionIndex = parseInt(e.target.value);
                                           setNewAssignmentMcqs(updated);
                                         }}
-                                        className="w-full bg-slate-900 border border-slate-800 px-2 py-1 text-[11px] rounded text-white"
+                                        className={`w-full px-2 py-1 text-[11px] rounded border ${
+                                          isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                                        }`}
                                       >
                                         <option value={0}>Option A</option>
                                         <option value={1}>Option B</option>
@@ -2509,7 +2659,7 @@ export default function AdminPanel({
                                       </select>
                                     </div>
                                     <div className="text-left">
-                                      <label className="text-[10px] font-semibold text-slate-400 block mb-0.5">Allotted Marks</label>
+                                      <label className={`text-[10px] font-semibold block mb-0.5 ${isDark ? 'text-slate-300' : 'text-slate-900'}`}>Allotted Marks</label>
                                       <input
                                         type="number"
                                         required
@@ -2520,7 +2670,9 @@ export default function AdminPanel({
                                           updated[mIdx].marks = Math.max(1, parseInt(e.target.value) || 1);
                                           setNewAssignmentMcqs(updated);
                                         }}
-                                        className="w-full bg-slate-900 border border-slate-800 px-2 py-1 text-[11px] rounded text-white font-mono"
+                                        className={`w-full px-2 py-1 text-[11px] rounded border font-mono ${
+                                          isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
+                                        }`}
                                       />
                                     </div>
                                   </div>
@@ -2530,17 +2682,19 @@ export default function AdminPanel({
                           )}
                         </div>
 
-                        <div className="flex justify-end gap-2 pt-2 border-t border-slate-850">
+                        <div className="flex justify-end gap-2 pt-3 border-t border-slate-850">
                           <button
                             type="button"
                             onClick={() => setShowAddAssignmentModal(false)}
-                            className="bg-slate-950 border border-slate-850 hover:bg-slate-900 text-white font-bold text-xs px-4 py-2 rounded-lg transition"
+                            className={`font-bold text-xs px-4 py-2 rounded-lg border transition ${
+                              isDark ? 'bg-slate-950 border-slate-850 hover:bg-slate-900 text-white' : 'bg-slate-100 border-slate-300 hover:bg-slate-200 text-slate-900'
+                            }`}
                           >
                             Cancel
                           </button>
                           <button
                             type="submit"
-                            className="bg-blue-500 hover:bg-blue-600 text-slate-950 font-black text-xs px-5 py-2 rounded-lg transition"
+                            className="bg-blue-500 hover:bg-blue-600 text-slate-950 font-black text-xs px-5 py-2 rounded-lg transition shadow-lg shadow-blue-500/20"
                           >
                             Publish Assignment
                           </button>
@@ -2815,7 +2969,7 @@ export default function AdminPanel({
                       placeholder="Filter accounts by name, email, role, or ID..."
                       value={credentialsSearchQuery}
                       onChange={(e) => setCredentialsSearchQuery(e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg focus:outline-none bg-slate-950 border border-slate-850 text-white"
+                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 bg-slate-950 border border-slate-850 text-white"
                     />
                   </div>
 
@@ -2873,7 +3027,7 @@ export default function AdminPanel({
                                         type="text"
                                         value={newPasswordValue}
                                         onChange={(e) => setNewPasswordValue(e.target.value)}
-                                        className="bg-slate-950 border border-blue-500/50 px-2 py-1 text-xs rounded text-white font-mono w-28 focus:outline-none"
+                                        className="bg-slate-950 border border-blue-500/50 px-2 py-1 text-xs rounded text-white font-mono w-28 focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2"
                                         autoFocus
                                       />
                                       <button
@@ -2968,7 +3122,7 @@ export default function AdminPanel({
                           placeholder="Search entries..."
                           value={loginSearchQuery}
                           onChange={(e) => setLoginSearchQuery(e.target.value)}
-                          className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg focus:outline-none bg-slate-950 border border-slate-850 text-white"
+                          className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 bg-slate-950 border border-slate-850 text-white"
                         />
                       </div>
 
@@ -3124,6 +3278,7 @@ export default function AdminPanel({
                             >
                               <option value="student">Student</option>
                               <option value="moderator">Moderator</option>
+                              <option value="lecturer">Lecturer</option>
                               <option value="admin">Administrator</option>
                               <option value="owner">Owner</option>
                             </select>

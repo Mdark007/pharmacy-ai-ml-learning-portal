@@ -1,6 +1,11 @@
 node_modules/
 build/
 dist/
+.next/
+out/
+.firebase/
+tsconfig.tsbuildinfo
+next-env.d.ts
 coverage/
 .DS_Store
 *.log

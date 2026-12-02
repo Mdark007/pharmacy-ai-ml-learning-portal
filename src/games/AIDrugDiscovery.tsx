@@ -1,3 +1,4 @@
+"use client";
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Cpu, Zap, Play, CheckCircle, HelpCircle, Activity, BarChart2 } from 'lucide-react';

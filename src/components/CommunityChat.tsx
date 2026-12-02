@@ -1,3 +1,4 @@
+"use client";
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   MessageSquare, Send, Search, Trash2, Paperclip, Smile, Crown, Clock, 
@@ -111,7 +112,7 @@ const PRESET_ATTACHMENTS = [
   }
 ];
 
-const EMOJI_OPTIONS = ['👍', '❤️', '🔥', '🔬', '🧠', '🎉', '😮', '👏'];
+const REACTION_OPTIONS = ['Thumbs Up', 'Heart', 'Fire', 'Lab', 'Brain', 'Celebrate', 'Surprise', 'Clap'];
 
 export default function CommunityChat({ student, classmates, theme }: CommunityChatProps) {
   const isDark = theme === 'dark';
@@ -139,13 +140,13 @@ export default function CommunityChat({ student, classmates, theme }: CommunityC
   useEffect(() => {
     const defaultStatuses: ClassmateStatus[] = classmates.map((c, idx) => {
       const activities = [
-        '🔬 Simulating GNNs',
-        '💊 Balancing PK/PD curve',
-        '⚡ Tuning circuit logic',
-        '📚 Studying pharmacology',
-        '🧪 Analyzing molecular weight',
-        '💻 Testing SMILES syntax',
-        '🎓 Taking practice quiz'
+        'Lab: Simulating GNNs',
+        'Balancing PK/PD curve',
+        'Tuning circuit logic',
+        'Studying pharmacology',
+        'Analyzing molecular weight',
+        'Testing SMILES syntax',
+        'Taking practice quiz'
       ];
       const statuses: ('online' | 'away')[] = ['online', 'away'];
       
